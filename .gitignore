@@ -1,0 +1,57 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.pfx
+*.p12
+id_rsa*
+id_ed25519*
+.ssh/
+.aliyun/
+.aws/
+credentials/
+secrets/
+.local/
+
+# Dependencies and generated output
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+.next/
+.nuxt/
+.output/
+coverage/
+target/
+bin/
+obj/
+
+# Runtime, private data, and infrastructure state
+*.log
+logs/
+backups/
+*.db
+*.sqlite
+*.sqlite3
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfvars
+*.tfvars.json
+!*.example.tfvars
+
+# Local editor and operating system files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
