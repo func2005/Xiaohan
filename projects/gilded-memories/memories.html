@@ -1523,7 +1523,7 @@ function paintFrame(canvas,image,style){
 function selectFrame(id){
   frameStyle=frameStyles.find(f=>f.id===id)||frameStyles[0];
   $("viewer").dataset.frame=frameStyle.id;
-  for(const album of [sampleAlbum,personalAlbum])for(const p of album){
+  for(const album of [sampleAlbum,personalAlbum,extra?.photos||[]])for(const p of album){
     const texture=p.card.material.map;paintFrame(texture.image,p.frameImage,frameStyle);texture.needsUpdate=true;
   }
   saveCombination();
@@ -2123,9 +2123,10 @@ $("gallery-done").onclick=()=>gallery.close();
 
 function useAlbum(album){
   if(selected&&!album.includes(selected)){clearFocusedPhoto();setMode("cloud");}
+  for(const p of photos)p.card.visible=false;
   photos=album;
-  for(const collection of [personalAlbum,sampleAlbum])for(const p of collection){
-    p.card.visible=album.includes(p);p.card.scale.setScalar(settings.photoSize/100);
+  for(const p of photos){
+    p.card.visible=true;p.card.scale.setScalar(settings.photoSize/100);
   }
 }
 useAlbum(ordinaryAlbum());
