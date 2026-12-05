@@ -827,9 +827,12 @@ const inputRecipe = initialDesign.get(recipeKey);
 const mobileDefaults=matchMedia("(pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-height: 600px)").matches;
 const recipe = /^[1-4]{4}$/.test(inputRecipe||"") ? Array.from(inputRecipe,n=>Number(n)-1) : (mobileDefaults?[0,3,0,2]:[2,3,0,0]);
 const preferences=initialDesign;
-const ornamentKinds=["gift","cane","pendant","toy","bell"];
-const ornamentNames=["缎带礼盒","珐琅糖杖","切面金坠","金环彩球","黄铜铃铛"];
-const ornamentMix=new Set((preferences.get("ornaments")??ornamentKinds[recipe[2]]).split(",").filter(k=>ornamentKinds.includes(k)));
+const ornamentKinds=["gift","cane","pendant",null,"bell"];
+const selectableOrnaments=new Map([
+  ["gift","缎带礼盒"],["cane","珐琅糖杖"],["pendant","切面金坠"],["bell","黄铜铃铛"]
+]);
+const requestedOrnaments=preferences.get("ornaments")??ornamentKinds[recipe[2]]??"";
+const ornamentMix=new Set(requestedOrnaments.split(",").filter(key=>selectableOrnaments.has(key)));
 let shooting=false,shotZoom=1;
 const paths=[];
 const smooth=t=>t*t*(3-2*t);
@@ -1062,14 +1065,35 @@ function decorate(i,style){
   }
   return group;
 }
-function makeBauble(){
-  const ornament=new THREE.Group();
-  part(ornament,sphere,garnet,0,-.015,0,.09,.106,.09);
-  part(ornament,ring,brass,0,-.015,0,.085).rotation.x=Math.PI/2;
-  part(ornament,cube,brass,0,.093,0,.04,.025,.04);
-  part(ornament,ring,brass,0,.123,0,.021);
-  return ornament;
+function makeNaiwa(){
+  const toy=new THREE.Group();
+  toy.name="奶蛙";
+  const yellow=material(0xffcd3f,.02,.57), cream=material(0xffdc72,.03,.55);
+  const iris=material(0x879b51,.04,.43), ink=material(0x28261e,.04,.32);
+  const glint=new THREE.MeshBasicMaterial({color:0xfff6da});
+  const contour=[[0,-.123],[.065,-.122],[.105,-.094],[.121,-.051],[.119,-.012],
+    [.110,.034],[.095,.078],[.088,.115],[.084,.146],[.075,.168],[.051,.184],[.023,.192],[0,.194]];
+  const skin=new THREE.LatheGeometry(contour.map(([r,y])=>new THREE.Vector2(r,y)),28);
+  const vertices=skin.attributes.position;
+  for(let i=0;i<vertices.count;i++){
+    const y=vertices.getY(i);
+    vertices.setZ(i,vertices.getZ(i)*.84+.041*THREE.MathUtils.smoothstep(y,.01,.14));
+  }
+  skin.computeVertexNormals();part(toy,skin,yellow,0,0,0,1);
+  for(const side of [-1,1]){
+    part(toy,sphere,yellow,side*.110,-.023,.007,.028,.058,.027).rotation.z=side*.30;
+    part(toy,sphere,cream,side*.053,-.124,.023,.041,.031,.049);
+    const eye=part(toy,sphere,iris,side*.039,.142,.101,.025,.029,.014);eye.rotation.y=side*.30;
+    part(toy,sphere,ink,side*.039,.141,.114,.015,.019,.007);
+    part(toy,sphere,glint,side*.039-.004,.149,.120,.004,.004,.002);
+  }
+  // The smile follows the convex front of the muzzle.
+  const smile=new THREE.CatmullRomCurve3([vec(-.046,.100,.102),vec(-.023,.094,.114),vec(0,.092,.118),vec(.023,.094,.114),vec(.046,.100,.102)]);
+  part(toy,new THREE.TubeGeometry(smile,16,.0028,5,false),ink,0,0,0,1);
+  part(toy,sphere,yellow,0,-.081,-.098,.045,.039,.076).rotation.x=-.30;
+  return toy;
 }
+
 const maxDensity=1000;
 for(let style=0;style<5;style++){
   const items=[],holder=new THREE.Group();world.add(holder);
@@ -1077,7 +1101,7 @@ for(let style=0;style<5;style++){
   const n=baseCount*maxDensity/100;
   // Each material/shape variant shares its draw calls across all visible copies.
   const variants=Array.from({length:[2,1,3,1,1][style]},(_,variant)=>{
-    const template=style===3?makeBauble():decorate(variant,style);
+    const template=style===3?makeNaiwa():decorate(variant,style);
     return template.children.map(part=>{
       part.updateMatrix();
       const batch=new THREE.InstancedMesh(part.geometry,part.material,n);
@@ -1097,7 +1121,7 @@ for(let style=0;style<5;style++){
 const ornamentPose=new THREE.Object3D(),partMatrix=new THREE.Matrix4();
 function updateOrnaments(){
   groups.forEach(({holder,items,variants,baseCount},style)=>{
-    holder.visible=eggActive?style===3:ornamentMix.has(ornamentKinds[style]);
+    holder.visible=style===3?eggActive:!eggActive&&ornamentMix.has(ornamentKinds[style]);
     holder.visible=holder.visible&&gift.time>=9.95;
     if(!holder.visible)return;
     const count=Math.round(baseCount*settings.density/100/(eggActive?1:Math.max(1,ornamentMix.size)));
@@ -1874,16 +1898,16 @@ designs.forEach(([name,options],i)=>{
     label.hidden=true;
     const mix=document.createElement("fieldset");mix.id="ornament-mix";
     const legend=document.createElement("legend");legend.textContent="实体挂饰 · 可多选";mix.append(legend);
-    for(const [index,key] of ornamentKinds.entries()){
+    for(const [key,name] of selectableOrnaments){
       const item=document.createElement("label"),box=document.createElement("input");
       box.type="checkbox";box.value=key;box.checked=ornamentMix.has(key);
       box.onchange=()=>{if(box.checked)ornamentMix.add(key);else ornamentMix.delete(key);saveCombination();};
-      item.append(box,ornamentNames[index]);mix.append(item);
+      item.append(box,name);mix.append(item);
     }
     $("options").append(mix);
     const locked=document.createElement("label");locked.id="egg-ornament";locked.hidden=true;
     locked.textContent="实体挂饰";
-    const value=document.createElement("span");value.textContent="金环彩球";locked.append(value);$("options").append(locked);
+    const value=document.createElement("span");value.textContent="奶蛙";locked.append(value);$("options").append(locked);
   }
   select.onchange=()=>updateRecipe(i,Number(select.value));
 });
@@ -1989,7 +2013,7 @@ $("brand-logo").onclick=()=>{
   $("gallery-open").hidden=eggActive;
   $("ornament-mix").hidden=eggActive;
   $("egg-ornament").hidden=!eggActive;
-  notify(eggActive?"冬景圣诞相册":"");
+  notify(eggActive?"奶蛙的圣诞相册":"");
 };
 
 
