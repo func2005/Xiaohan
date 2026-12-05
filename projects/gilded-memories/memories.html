@@ -61,11 +61,14 @@ main.editing .controls{visibility:hidden}
   .editing #stage,.editing #viewer{bottom:calc(337px + env(safe-area-inset-bottom))}
   #studio{max-height:54svh;overflow-y:auto}
 }
-#particle-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 15px}
-#particle-fields label{display:grid;grid-template-columns:1fr auto;align-items:center;color:#e4dcca;font-size:12px}
-#particle-fields output{font-variant-numeric:tabular-nums;color:var(--gold)}
-#particle-fields input{width:100%;grid-column:1/-1;margin:0;height:25px;accent-color:var(--gold)}
+:is(#particle-fields,#root-form){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 15px}
+:is(#particle-fields,#root-form) label{display:grid;grid-template-columns:1fr auto;align-items:center;color:#e4dcca;font-size:12px}
+:is(#particle-fields,#root-form) output{font-variant-numeric:tabular-nums;color:var(--gold)}
+:is(#particle-fields,#root-form) input{width:100%;grid-column:1/-1;margin:0;height:25px;accent-color:var(--gold)}
 .layer-switch,#particle-palette{display:flex;gap:7px;margin:6px 0 10px}
+.layer-switch{flex-wrap:wrap}
+#root-form[hidden]{display:none}
+#root-form .root-shape{grid-column:1/-1;gap:10px}
 .layer-switch button{min-height:33px;padding:3px 12px}.layer-switch [aria-pressed=true]{background:#e2ca99;color:#1d251c}
 #particle-palette input{width:32px;height:30px;cursor:pointer;border:1px solid var(--line);background:none}
 #studio{max-height:70svh;overflow:auto}.panel-tabs button{white-space:nowrap}
@@ -147,7 +150,7 @@ main>header>.nav{margin-left:auto}.gift-rest main>header>.nav,main.gift-rest>hea
 <div id="stage" aria-label="鎏光粒子树，单指拖动旋转，双指张开散开、捏合收拢，轻点照片放大"><div id="pointer" hidden></div></div>
 <section id="viewer" aria-label="放大的照片" aria-hidden="true" inert><div class="print"><img id="large" alt="选中的照片"><button id="close" aria-label="收起照片">×</button></div></section>
 <div class="controls"><button class="primary" id="gift-action">打开礼物</button><button id="save-gift" hidden>保存礼物网页</button><button id="toggle" class="primary">散开星云</button><button id="gallery-open">添加照片</button><button id="shoot" hidden>拍摄模式</button><button id="hands" aria-pressed="false">开启手势</button><button id="studio-toggle" aria-controls="studio" aria-expanded="false">场景定制</button></div>
-<aside id="studio" hidden aria-label="效果调试"><div class="studio-heading"><strong>场景定制</strong><button id="studio-close" aria-label="关闭调试">×</button></div><div class="panel-tabs" role="group" aria-label="定制类别"><button id="scene-tab">场景参数</button><button id="particle-tab">树体与光带</button><button id="look-tab">效果组合</button><button id="finish-tab">相框与流光</button><button id="crown-tab">树顶星</button><button id="words-tab">文案</button></div><section id="crown-options" hidden><div class="star-colors"><label>星体颜色<input id="crown-color" type="color" value="#ffcf79"></label><label>发光点颜色<input id="glint-color" type="color" value="#fff1c2"></label></div><div class="range-group" id="crown-sliders"></div></section><section id="finish-options" hidden><label for="frame-choice">照片相框</label><select id="frame-choice"></select><div id="photo-options" class="range-group"></div><label class="color-row">流光颜色<input type="color" id="flow-color" value="#ffd58a"></label><div id="light-options"></div></section><div id="words-options" hidden><label>大标题<input id="headline-input" maxlength="48" type="text"></label><label>副标题<input id="subtitle-input" maxlength="48" type="text"></label></div><div id="scene-options"><label class="stand-select">展台<select id="stand"><option value="open">开放展台</option><option value="globe">圣诞树脂球</option><option value="backboard">相框背板</option></select></label><label class="stand-select">场景背景<select id="backdrop"><option value="noel">鎏金冬夜</option><option value="aurora">极光夜空</option><option value="alpine">雪岭暮色</option><option value="velvet">酒红烛影</option></select></label><div id="tree-shape" class="range-group"></div></div><section id="particle-options" hidden><div class="layer-switch" role="group" aria-label="编辑粒子层"><button id="body-layer">树体粒子</button><button id="ribbon-layer">光带粒子</button></div><div id="particle-fields"></div><div id="particle-palette" role="group" aria-label="粒子颜色"></div></section><div id="options"><div id="ornament-size" class="range-group"></div></div><div class="studio-foot"><output id="code" aria-label="组合编号"></output><button id="fold">看树形</button><button id="replay" class="primary">重播散开</button></div></aside>
+<aside id="studio" hidden aria-label="效果调试"><div class="studio-heading"><strong>场景定制</strong><button id="studio-close" aria-label="关闭调试">×</button></div><div class="panel-tabs" role="group" aria-label="定制类别"><button id="scene-tab">场景参数</button><button id="particle-tab">树体与光带</button><button id="look-tab">效果组合</button><button id="finish-tab">相框与流光</button><button id="crown-tab">树顶星</button><button id="words-tab">文案</button></div><section id="crown-options" hidden><div class="star-colors"><label>星体颜色<input id="crown-color" type="color" value="#ffcf79"></label><label>发光点颜色<input id="glint-color" type="color" value="#fff1c2"></label></div><div class="range-group" id="crown-sliders"></div></section><section id="finish-options" hidden><label for="frame-choice">照片相框</label><select id="frame-choice"></select><div id="photo-options" class="range-group"></div><label class="color-row">流光颜色<input type="color" id="flow-color" value="#ffd58a"></label><div id="light-options"></div></section><div id="words-options" hidden><label>大标题<input id="headline-input" maxlength="48" type="text"></label><label>副标题<input id="subtitle-input" maxlength="48" type="text"></label></div><div id="scene-options"><label class="stand-select">展台<select id="stand"><option value="open">开放展台</option><option value="globe">圣诞树脂球</option><option value="backboard">相框背板</option></select></label><label class="stand-select">场景背景<select id="backdrop"><option value="noel">鎏金冬夜</option><option value="aurora">极光夜空</option><option value="alpine">雪岭暮色</option><option value="velvet">酒红烛影</option></select></label><div id="tree-shape" class="range-group"></div></div><section id="particle-options" hidden><div class="layer-switch" role="group" aria-label="编辑粒子层"><button id="body-layer">树体粒子</button><button id="ribbon-layer">光带粒子</button><button id="root-layer">树根粒子</button></div><div id="particle-fields"></div><div id="root-form" hidden><label class="root-shape">树根形态<select id="root-shape"><option value="branches">分叉根须</option><option value="pendant">镂空吊坠</option><option value="none">无树根</option></select></label></div><div id="particle-palette" role="group" aria-label="粒子颜色"></div></section><div id="options"><div id="ornament-size" class="range-group"></div></div><div class="studio-foot"><output id="code" aria-label="组合编号"></output><button id="fold">看树形</button><button id="replay" class="primary">重播散开</button></div></aside>
 <dialog id="photo-gallery" aria-labelledby="gallery-title"><div class="gallery-head"><strong id="gallery-title">照片图库</strong><button id="gallery-done">完成</button></div><p id="gallery-count"></p><ol id="gallery-grid"></ol><button class="primary" id="gallery-add">从设备导入</button><input hidden id="files" type="file" accept="image/*" multiple><output id="gallery-status" role="status"></output></dialog>
 <section id="camera-tools" hidden aria-label="拍摄模式">
 <div class="camera-top"><button id="camera-exit">退出拍摄</button><output id="camera-ratio">1.0×</output></div>
@@ -902,7 +905,7 @@ const designs = [
 const recipeKey="glimmer";
 const inputRecipe = initialDesign.get(recipeKey);
 const mobileDefaults=matchMedia("(pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-height: 600px)").matches;
-const recipe = /^[1-4]{4}$/.test(inputRecipe||"") ? Array.from(inputRecipe,n=>Number(n)-1) : (mobileDefaults?[0,3,0,2]:[2,3,0,0]);
+const recipe = /^[1-4]{4}$/.test(inputRecipe||"") ? Array.from(inputRecipe,n=>Number(n)-1) : (mobileDefaults?[0,1,0,1]:[2,2,0,0]);
 const preferences=initialDesign;
 const ornamentKinds=["gift","cane","pendant",null,"bell"];
 const selectableOrnaments=new Map([
@@ -959,7 +962,9 @@ const particleGroups=[
   {key:"body",name:"树体",limit:20000,count:5431,size:95,density:45,low:.5,high:7.5,colors:4,
    palette:["#355740","#658765","#97aa7b","#bbd3bd","#677981","#c6bd90"]},
   {key:"ribbon",name:"光带",limit:12000,count:3058,size:285,density:140,low:.5,high:3.1,colors:2,
-   palette:["#db9c54","#f4cf89","#fff0bc","#e78370","#aad8e2","#cfaec8"]}
+   palette:["#db9c54","#f4cf89","#fff0bc","#e78370","#aad8e2","#cfaec8"]},
+  {key:"root",name:"树根",limit:6000,count:1027,size:90,density:25,low:.5,high:4.1,colors:2,
+   palette:["#80543e","#b37a50","#d19b68","#edc58b","#a57f61","#ffe3ad"]}
 ];
 const particleFields=[
   {key:"count",name:"粒子数量",min:0,step:1}, {key:"density",name:"聚集密度",min:25,max:400,step:5,unit:"%"},
@@ -969,6 +974,7 @@ const particleFields=[
   {key:"colors",name:"颜色数量",min:1,max:6,step:1}
 ];
 if(mobileDefaults){
+  Object.assign(particleGroups[2],{count:553,size:130,density:55,low:.5,high:3.6,colors:4});
   Object.assign(particleGroups[0],{count:5296,size:170,density:75,low:1.4,high:3.2,colors:4});
   particleGroups[0].palette.splice(0,4,"#3e5640","#6e876a","#9aa980","#c0d1be");
   Object.assign(particleGroups[1],{count:11268,size:225,density:215,low:.5,high:2.2,colors:3});
@@ -988,16 +994,55 @@ for(const g of particleGroups){
   for(let i=0;i<6;i++)if(/^[a-f\d]{6}$/i.test(fields[6+i]||""))g.palette[i]="#"+fields[6+i];
   g.custom=fields[12]==="1";
 }
+const rootFormFields=[
+  {key:"rootWidth",label:"根系展幅",min:40,max:160,desktop:81,mobile:74},
+  {key:"rootDepth",label:"下扎深度",min:40,max:180,desktop:82,mobile:110}
+];
+const rootForm={};
+const savedRootShape=initialDesign.get("rootShape");
+let rootShape=["pendant","none"].includes(savedRootShape)?savedRootShape:"branches";
+for(const field of rootFormFields){
+  const fallback=mobileDefaults?field.mobile:field.desktop;
+  const value=Number(initialDesign.get(field.key)??fallback);
+  rootForm[field.key]=Number.isFinite(value)?clamp(Math.round(value),field.min,field.max):fallback;
+}
+// Daughter roots leave the parent tangent at different distances, then curl outward.
+function rootCenter(i,t){
+  const arm=i%9,side=Math.floor(i/9)%3-1;
+  const fork=.28+.08*(arm%4);
+  const along=side?fork+t*(1-fork):t;
+  const turn=arm*2.39996;
+  const bend=.24*Math.sin(along*3.4+arm)-.24*Math.sin(arm);
+  const angle=turn+bend+side*.40*smooth(t);
+  const reach=1.32+.45*(.5+.5*Math.sin(arm*5.7));
+  const radius=.10+reach*along**1.42;
+  const y=-2.22-.68*(1-Math.exp(-along*5))-.17*along+.05*Math.sin(along*7+arm)*along;
+  return vec(radius*Math.cos(angle),y,radius*Math.sin(angle));
+}
+// Six curved ribs meet at a lower point. A fine collar circles their shoulders.
+function pendantCenter(i,t){
+  const shoulder=.32;
+  const collar=i%7===6;
+  const depth=collar?shoulder:t;
+  const angle=collar?t*tau:(i%7)*tau/6+.50*Math.sin(Math.PI*t);
+  const radius=.16*(1-depth)+1.18*Math.sin(Math.PI*Math.pow(depth,.62));
+  return vec(radius*Math.cos(angle),-2.22-1.13*depth,radius*Math.sin(angle));
+}
 const count=particleGroups.reduce((n,g)=>n+g.limit,0),points=[],pos=new Float32Array(count*3);
 const layers=[],seeds=[],diameters=new Float32Array(count),spangles=[],tones=new Float32Array(count*3);
 const indices=new Uint16Array(count);
 for(const g of particleGroups){
   g.offset=points.length;
   for(let i=0;i<g.limit;i++){
-    const body=g.key==="body", kind=body?(rand()<.10?3:0):(rand()<.115?2:1);
+    const body=g.key==="body",root=g.key==="root";
+    const kind=root?4:body?(rand()<.10?3:0):(rand()<.115?2:1);
     const t=rand(),angle=rand()*tau;
     let p,center;
-    if(!body){
+    if(root){
+      center=rootCenter(i,t);
+      const thickness=(.012+.065*(1-t)**2)*(Math.floor(i/9)%3===1?1:.58);
+      p=center.clone().add(vec(Math.cos(angle),rand()-.5,Math.sin(angle)).multiplyScalar(thickness*Math.sqrt(rand())));
+    }else if(!body){
       const theta=t*tau*4.65+(i%7===0?.36:0);
       center=cone(t,theta,1.06);center.y+=.15*Math.sin(theta*2.4)*(1-t);
       p=cone(t,theta+(rand()-.5)*.10,1.06+(rand()-.5)*.08);
@@ -1011,6 +1056,7 @@ for(const g of particleGroups){
       p.y+=.115*Math.cos(angle*6+tier)*(1-mid);
     }
     const item=moving(p);item.base=p.clone();item.center=center;item.strandT=t;
+    if(root)item.pendant=pendantCenter(i,t);
     item.sizeRank=(kind>=2?.52+.48*rand():.04+.56*rand()**2);
     points.push(item);p.toArray(pos,(points.length-1)*3);
     layers.push(kind);seeds.push(rand());spangles.push(rand()*tau);
@@ -1025,13 +1071,24 @@ geometry.setAttribute("particleTint",new THREE.BufferAttribute(tones,3));
 for(const [key,values] of [["layer",layers],["seed",seeds],["phase",spangles]])geometry.setAttribute(key,new THREE.Float32BufferAttribute(values,1));
 function setParticleCount(){
   let n=0;
-  for(const g of particleGroups)for(let i=0;i<g.count;i++)indices[n++]=g.offset+i;
+  for(const g of particleGroups){
+    if(g.key==="root"&&rootShape==="none")continue;
+    for(let i=0;i<g.count;i++)indices[n++]=g.offset+i;
+  }
   geometry.index.needsUpdate=true;geometry.setDrawRange(0,n);
 }
 function applyLayer(g){
   const palette=g.palette.slice(0,g.colors).map(hex=>new THREE.Color(hex).convertLinearToSRGB());
   for(let i=g.offset;i<g.offset+g.limit;i++){
     const item=points[i];item.from.copy(item.center).lerp(item.base,Math.sqrt(100/g.density));
+    if(g.key==="root"){
+      if(rootShape==="pendant"){
+        item.from.sub(item.center).multiplyScalar(.60).add(item.pendant);
+      }
+      item.from.x*=rootForm.rootWidth/100;
+      item.from.z*=rootForm.rootWidth/100;
+      item.from.y=-2.22+(item.from.y+2.22)*rootForm.rootDepth/100;
+    }
     diameters[i]=(g.low+(g.high-g.low)*item.sizeRank)*g.size/8000;
     palette[Math.floor(seeds[i]*g.colors)].toArray(tones,i*3);
   }
@@ -1047,7 +1104,7 @@ function layerExposure(g,baselineCount){
   return 1/Math.max(1,coverage**.87);
 }
 geometry.setAttribute("strand",new THREE.Float32BufferAttribute(points.map(p=>p.strandT),1));
-const uniforms={ribbonPhase:{value:0},ribbonWeight:{value:0},pointScale:{value:1},exposure:{value:new THREE.Vector2(1,1)},uSpread:{value:0},uTime:{value:0},uPixels:{value:1},uStyle:{value:recipe[0]}};
+const uniforms={ribbonPhase:{value:0},ribbonWeight:{value:0},pointScale:{value:1},exposure:{value:new THREE.Vector3(1,1,1)},uSpread:{value:0},uTime:{value:0},uPixels:{value:1},uStyle:{value:recipe[0]}};
 const dust=new THREE.Points(geometry,new THREE.ShaderMaterial({
   transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms,
   vertexShader:`attribute float layer,seed,diameter,phase,strand;attribute vec3 particleTint;varying vec3 chosen;
@@ -1066,7 +1123,7 @@ const dust=new THREE.Points(geometry,new THREE.ShaderMaterial({
       vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
       float size=diameter*(uStyle==2.&&k==2.?1.45:1.);
       gl_PointSize=clamp(size*pointScale*uPixels/-mv.z,.65,128.);}`,
-  fragmentShader:`uniform vec2 exposure;uniform float uStyle,uSpread;varying float k,s,tw;varying vec3 chosen;
+  fragmentShader:`uniform vec3 exposure;uniform float uStyle,uSpread;varying float k,s,tw;varying vec3 chosen;
     void main(){
       vec2 p=gl_PointCoord*2.-1.;float d=length(p);if(d>1.)discard;
       vec3 green=chosen,gold=chosen,core=mix(chosen,vec3(1.),.20);
@@ -1085,10 +1142,12 @@ const dust=new THREE.Points(geometry,new THREE.ShaderMaterial({
         float solid=1.-smoothstep(.24,.43,shape);
         alpha=solid+flare+.12*exp(-3.2*d*d);
         col=mix(gold,core,solid);
+      }else if(k>3.5){
+        alpha=(1.-smoothstep(.36,1.,d))*(.55+.34*s);
       }else{
         col=mix(green,gold,s*.64);alpha=.095*exp(-3.8*d*d)*(1.-smoothstep(.7,1.,d));
       }
-      gl_FragColor=vec4(col,min(alpha*tw,1.)*((k<.5||k>2.5)?exposure.x:exposure.y));}`
+      gl_FragColor=vec4(col,min(alpha*tw,1.)*(k>3.5?exposure.z:(k<.5||k>2.5)?exposure.x:exposure.y));}`
 }));
 dust.frustumCulled=false;world.add(dust);
 let geometryDirty=true,previousSpread=-1;
@@ -1389,7 +1448,7 @@ function showYaw(t){
   return -Math.PI/2+rate*blend+(dealingRate-rate)*blend*blend/2+dealingRate*Math.max(0,s-1);
 }
 function giftPoint(out,item,i,t){
-  if(i>=particleGroups[1].offset){
+  if(i>=particleGroups[1].offset&&i<particleGroups[2].offset){
     const height=item.strandT,seed=seeds[i];
     const launch=2.62+.90*height+1.95*seed;
     const land=launch+1.15+3.35*height;
@@ -1716,6 +1775,8 @@ function designHash(){
   for(const g of particleGroups){
     hash.set(g.key,[...particleFields.map(f=>g[f.key]),...g.palette.map(hex=>hex.slice(1)),Number(g.custom)].join(","));
   }
+  hash.set("rootShape",rootShape);
+  for(const field of rootFormFields)hash.set(field.key,String(rootForm[field.key]));
   hash.set("scene",sceneFields.map(f=>settings[f.id]).join(","));
   return hash;
 }
@@ -1882,9 +1943,28 @@ for(const [key,fallback] of Object.entries(wordDefaults)){
 renderWords();
 
 
+const rootShapeSelect=$("root-shape");
+rootShapeSelect.value=rootShape;
+rootShapeSelect.onchange=()=>{
+  rootShape=rootShapeSelect.value;
+  setParticleCount();
+  applyLayer(particleGroups[2]);geometryDirty=true;saveCombination();
+};
+for(const field of rootFormFields){
+  const label=document.createElement("label"),output=document.createElement("output"),slider=document.createElement("input");
+  slider.type="range";slider.id=field.key;slider.min=field.min;slider.max=field.max;
+  slider.value=rootForm[field.key];slider.setAttribute("aria-label",field.label);
+  output.value=slider.value+"%";label.append(field.label,output,slider);$("root-form").append(label);
+  slider.oninput=()=>{
+    rootForm[field.key]=Number(slider.value);output.value=slider.value+"%";
+    applyLayer(particleGroups[2]);geometryDirty=true;
+  };
+  slider.onchange=saveCombination;
+}
 const layerInputs=new Map(),colorInputs=[];
 let editedLayer=particleGroups[0];
 function syncLayerEditor(){
+  $("root-form").hidden=editedLayer.key!=="root";
   for(const g of particleGroups)$(g.key+"-layer").setAttribute("aria-pressed",String(g===editedLayer));
   for(const f of particleFields){
     const {slider,output}=layerInputs.get(f.key);
@@ -2799,7 +2879,7 @@ function drawScene(dt){
   }
   star.scale.multiplyScalar(settings.crownSize/100);
   drawStarGlow(gift.time-3.65,dt);
-  uniforms.exposure.value.set(layerExposure(particleGroups[0],5120),layerExposure(particleGroups[1],2480));
+  uniforms.exposure.value.set(layerExposure(particleGroups[0],5120),layerExposure(particleGroups[1],2480),layerExposure(particleGroups[2],1850));
   uniforms.uSpread.value=spread;uniforms.uTime.value=clock;
   drawFinale(dt);renderer.render(scene,camera);
 }
