@@ -5,6 +5,7 @@
 | 组件 | 版本或来源 | 许可 |
 | --- | --- | --- |
 | Three.js | [r160](https://github.com/mrdoob/three.js/tree/r160) | MIT |
+| gifenc | [1.0.3](https://www.npmjs.com/package/gifenc/v/1.0.3) | MIT |
 | fflate | [0.8.2](https://github.com/101arrowz/fflate/tree/v0.8.2) | MIT |
 | MediaPipe Tasks Vision | [0.10.22-rc.20250304](https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.22-rc.20250304) | Apache-2.0 |
 | MediaPipe Hand Landmarker (Full, FP16) | [官方文档](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) · [模型卡](https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full) | Apache-2.0 |
