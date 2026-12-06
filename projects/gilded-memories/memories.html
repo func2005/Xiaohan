@@ -61,13 +61,14 @@ main.editing .controls{visibility:hidden}
   .editing #stage,.editing #viewer{bottom:calc(337px + env(safe-area-inset-bottom))}
   #studio{max-height:54svh;overflow-y:auto}
 }
-:is(#particle-fields,#root-form){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 15px}
-:is(#particle-fields,#root-form) label{display:grid;grid-template-columns:1fr auto;align-items:center;color:#e4dcca;font-size:12px}
-:is(#particle-fields,#root-form) output{font-variant-numeric:tabular-nums;color:var(--gold)}
-:is(#particle-fields,#root-form) input{width:100%;grid-column:1/-1;margin:0;height:25px;accent-color:var(--gold)}
+:is(#particle-fields,#root-form,#body-form,#ribbon-form){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 15px}
+:is(#particle-fields,#root-form,#body-form,#ribbon-form) label{display:grid;grid-template-columns:1fr auto;align-items:center;color:#e4dcca;font-size:12px}
+:is(#particle-fields,#root-form,#body-form,#ribbon-form) output{font-variant-numeric:tabular-nums;color:var(--gold)}
+:is(#particle-fields,#root-form,#body-form,#ribbon-form) input{width:100%;grid-column:1/-1;margin:0;height:25px;accent-color:var(--gold)}
 .layer-switch,#particle-palette{display:flex;gap:7px;margin:6px 0 10px}
 .layer-switch{flex-wrap:wrap}
-#root-form[hidden]{display:none}
+#body-form,#ribbon-form{grid-template-columns:1fr;margin-bottom:8px}
+#root-form[hidden],#body-form[hidden],#ribbon-form[hidden]{display:none}
 #root-form .root-shape{grid-column:1/-1;gap:10px}
 .layer-switch button{min-height:33px;padding:3px 12px}.layer-switch [aria-pressed=true]{background:#e2ca99;color:#1d251c}
 #particle-palette input{width:32px;height:30px;cursor:pointer;border:1px solid var(--line);background:none}
@@ -78,7 +79,7 @@ main.editing .controls{visibility:hidden}
 @media(max-width:760px) and (orientation:portrait){.copy{max-width:90%}.panel-tabs{gap:2px}.panel-tabs button{padding:4px 7px}}
 header #gift-action{margin-left:auto;min-height:35px;padding:5px 11px;background:transparent;color:var(--gold);font-size:12px}
 @media(max-width:380px){header{gap:4px}.brand{font-size:17px}.nav{font-size:11px;padding:5px 8px}header #gift-action{padding:5px 8px}}
-#finish-options{font-size:13px;color:#e6d8ba;margin-bottom:12px}
+#flow-editor,#finish-options{font-size:13px;color:#e6d8ba;margin-bottom:12px}
 #frame-choice{display:block;margin:4px 0 10px;width:100%;padding:6px 9px;color:#f7e8cd;background:#21291f;border:1px solid var(--line);border-radius:6px}
 #light-options{display:grid;grid-template-columns:1fr 1fr;gap:5px 14px}#light-options label{display:grid;grid-template-columns:1fr auto}#light-options input{width:100%;margin:0;height:26px;grid-column:1/-1;accent-color:var(--gold)}
 #viewer[data-frame=walnut] .print{background:#eee0cb;padding:7px;border:9px ridge #835c3c}
@@ -149,7 +150,7 @@ main>header>#hands{margin-left:auto}.gift-rest main>header>#hands,main.gift-rest
 <div id="stage" aria-label="鎏光粒子树，单指拖动旋转，双指张开散开、捏合收拢，轻点照片放大"><div id="pointer" hidden></div></div>
 <section id="viewer" aria-label="放大的照片" aria-hidden="true" inert><div class="print"><img id="large" alt="选中的照片"><button id="close" aria-label="收起照片">×</button></div></section>
 <div class="controls"><button class="primary" id="gift-action">打开礼物</button><button id="save-gift" hidden>保存礼物网页</button><button id="toggle" class="primary">散开星云</button><button id="gallery-open">添加照片</button><button id="shoot" hidden>拍摄模式</button><button id="studio-toggle" aria-controls="studio" aria-expanded="false">场景定制</button></div>
-<aside id="studio" hidden aria-label="效果调试"><div class="studio-heading"><strong>场景定制</strong><button id="studio-close" aria-label="关闭调试">×</button></div><div class="panel-tabs" role="group" aria-label="定制类别"><button id="scene-tab">场景参数</button><button id="particle-tab">树体与光带</button><button id="look-tab">效果组合</button><button id="finish-tab">相框与流光</button><button id="crown-tab">树顶星</button><button id="words-tab">文案</button></div><section id="crown-options" hidden><div class="star-colors"><label>星体颜色<input id="crown-color" type="color" value="#ffcf79"></label><label>发光点颜色<input id="glint-color" type="color" value="#fff1c2"></label></div><div class="range-group" id="crown-sliders"></div></section><section id="finish-options" hidden><label for="frame-choice">照片相框</label><select id="frame-choice"></select><div id="photo-options" class="range-group"></div><label class="color-row">流光颜色<input type="color" id="flow-color" value="#ffd58a"></label><div id="light-options"></div></section><div id="words-options" hidden><label>大标题<input id="headline-input" maxlength="48" type="text"></label><label>副标题<input id="subtitle-input" maxlength="48" type="text"></label></div><div id="scene-options"><label class="stand-select">展台<select id="stand"><option value="open">开放展台</option><option value="globe">圣诞树脂球</option><option value="backboard">相框背板</option></select></label><label class="stand-select">场景背景<select id="backdrop"><option value="noel">鎏金冬夜</option><option value="aurora">极光夜空</option><option value="alpine">雪岭暮色</option><option value="velvet">酒红烛影</option></select></label><div id="tree-shape" class="range-group"></div></div><section id="particle-options" hidden><div class="layer-switch" role="group" aria-label="编辑粒子层"><button id="body-layer">树体粒子</button><button id="ribbon-layer">光带粒子</button><button id="root-layer">树根粒子</button></div><div id="particle-fields"></div><div id="root-form" hidden><label class="root-shape">树根形态<select id="root-shape"><option value="branches">分叉根须</option><option value="pendant">镂空吊坠</option><option value="none">无树根</option></select></label></div><div id="particle-palette" role="group" aria-label="粒子颜色"></div></section><div id="options"><div id="ornament-size" class="range-group"></div></div><div class="studio-foot"><output id="code" aria-label="组合编号"></output><button id="fold">看树形</button><button id="replay" class="primary">重播散开</button></div></aside>
+<aside id="studio" hidden aria-label="效果调试"><div class="studio-heading"><strong>场景定制</strong><button id="studio-close" aria-label="关闭调试">×</button></div><div class="panel-tabs" role="group" aria-label="定制类别"><button id="scene-tab">场景参数</button><button id="particle-tab">树体与光带</button><button id="look-tab">效果组合</button><button id="finish-tab">相框</button><button id="crown-tab">树顶星</button><button id="words-tab">文案</button></div><section id="crown-options" hidden><div class="star-colors"><label>星体颜色<input id="crown-color" type="color" value="#ffcf79"></label><label>发光点颜色<input id="glint-color" type="color" value="#fff1c2"></label></div><div class="range-group" id="crown-sliders"></div></section><section id="finish-options" hidden><label for="frame-choice">照片相框</label><select id="frame-choice"></select><div id="photo-options" class="range-group"></div></section><div id="words-options" hidden><label>大标题<input id="headline-input" maxlength="48" type="text"></label><label>副标题<input id="subtitle-input" maxlength="48" type="text"></label></div><div id="scene-options"><label class="stand-select">展台<select id="stand"><option value="open">开放展台</option><option value="globe">圣诞树脂球</option><option value="backboard">相框背板</option></select></label><label class="stand-select">场景背景<select id="backdrop"><option value="noel">鎏金冬夜</option><option value="aurora">极光夜空</option><option value="alpine">雪岭暮色</option><option value="velvet">酒红烛影</option></select></label><div id="tree-shape" class="range-group"></div></div><section id="particle-options" hidden><div class="layer-switch" role="group" aria-label="编辑粒子层"><button id="body-layer">树体粒子</button><button id="ribbon-layer">光带粒子</button><button id="root-layer">树根粒子</button><button id="flow-layer" aria-controls="flow-editor">流光</button></div><div id="flow-editor" hidden><label class="color-row">流光颜色<input type="color" id="flow-color" value="#ffd58a"></label><div id="light-options"></div></div><div id="grain-editor"><div id="body-form"><label>树体结构<select id="body-shape"><option value="fir">自然松枝</option><option value="tiers">层叠伞冠</option><option value="flutes">旋纹树冠</option></select></label></div><div id="ribbon-form" hidden><label>光带结构<select id="ribbon-shape"><option value="spiral">经典螺旋</option><option value="wave">波浪螺旋</option><option value="reverse">反向螺旋</option></select></label><label for="ribbon-lines">光带条数 <output for="ribbon-lines"></output><input id="ribbon-lines" type="range" min="1" max="8" step="1"></label><label for="ribbon-turns">每条圈数 <output for="ribbon-turns"></output><input id="ribbon-turns" type="range" min="0.5" max="12" step="0.05"></label></div><div id="particle-fields"></div><div id="root-form" hidden><label class="root-shape">树根形态<select id="root-shape"><option value="branches">分叉根须</option><option value="pendant">镂空吊坠</option><option value="none">无树根</option></select></label></div><div id="particle-palette" role="group" aria-label="粒子颜色"></div></div></section><div id="options"><div id="ornament-size" class="range-group"></div></div><div class="studio-foot"><output id="code" aria-label="组合编号"></output><button id="fold">看树形</button><button id="replay" class="primary">重播散开</button></div></aside>
 <dialog id="photo-gallery" aria-labelledby="gallery-title"><div class="gallery-head"><strong id="gallery-title">照片图库</strong><button id="gallery-done">完成</button></div><p id="gallery-count"></p><ol id="gallery-grid"></ol><button class="primary" id="gallery-add">从设备导入</button><input hidden id="files" type="file" accept="image/*" multiple><output id="gallery-status" role="status"></output></dialog>
 <section id="camera-tools" hidden aria-label="拍摄模式">
 <div class="camera-top"><button id="camera-exit">退出拍摄</button><output id="camera-ratio">1.0×</output></div>
@@ -957,8 +958,27 @@ function fly(out,item){
 }
 
 
+function readRange(key,fallback,min,max,step){
+  const raw=initialDesign.get(key),n=Number(raw);
+  return raw?.trim()&&Number.isFinite(n)?clamp(Math.round(n/step)*step,min,max):fallback;
+}
+const bodyShapes=["fir","tiers","flutes"],ribbonShapes=["spiral","wave","reverse"];
+let bodyShape=bodyShapes.includes(initialDesign.get("bodyShape"))?initialDesign.get("bodyShape"):"fir";
+let ribbonShape=ribbonShapes.includes(initialDesign.get("ribbonShape"))?initialDesign.get("ribbonShape"):"spiral";
+let ribbonLines=readRange("ribbonLines",1,1,8,1),ribbonTurns=readRange("ribbonTurns",4.65,.5,12,.05);
+function canopyRadius(t,a){
+  if(bodyShape==="tiers")return .74+.29*(1-(t*7%1))**1.8;
+  if(bodyShape==="flutes")return .86+.16*Math.cos(6*a-t*tau*1.45);
+  return 1;
+}
+function bandAngle(t,lane){
+  return tau*((ribbonShape==="reverse"?-1:1)*t*ribbonTurns+lane%ribbonLines/ribbonLines);
+}
+function bandLift(t,a){
+  return (1-t)*(.15*Math.sin(a*2.4)+(ribbonShape==="wave"?.23*Math.sin(3*a):0));
+}
 const particleGroups=[
-  {key:"body",name:"树体",limit:20000,count:5431,size:95,density:45,low:.5,high:7.5,colors:4,
+  {key:"body",name:"树体",limit:40000,count:5431,size:95,density:45,low:.5,high:7.5,colors:4,
    palette:["#355740","#658765","#97aa7b","#bbd3bd","#677981","#c6bd90"]},
   {key:"ribbon",name:"光带",limit:12000,count:3058,size:285,density:140,low:.5,high:3.1,colors:2,
    palette:["#db9c54","#f4cf89","#fff0bc","#e78370","#aad8e2","#cfaec8"]},
@@ -972,6 +992,11 @@ const particleFields=[
   {key:"high",name:"最大粒径",min:.5,max:24,step:.1,unit:" px"},
   {key:"colors",name:"颜色数量",min:1,max:6,step:1}
 ];
+// Keep the original six fields in their legacy order in saved gifts.
+const layerControls=[...particleFields,
+  {key:"brightness",name:"粒子亮度",min:0,max:200,step:5,unit:"%"},
+  {key:"structure",name:"结构粒子占比",min:0,max:100,step:1,unit:"%"}
+];
 if(mobileDefaults){
   Object.assign(particleGroups[2],{count:553,size:130,density:55,low:.5,high:3.6,colors:4});
   Object.assign(particleGroups[0],{count:5296,size:170,density:75,low:1.4,high:3.2,colors:4});
@@ -981,7 +1006,12 @@ if(mobileDefaults){
 }
 const ribbonPresets=[particleGroups[1].palette.slice(0,3),["#77a7bd","#bfe3ef","#f0f9ff"],["#b75821","#eea24b","#ffdc91"],["#a64b5d","#e6a59c","#ffe2d3"]];
 particleGroups[1].palette.splice(0,3,...ribbonPresets[recipe[0]]);
+const structureDefaults={body:38,ribbon:65,root:55};
 for(const g of particleGroups){
+  g.brightness=readRange(g.key+"Brightness",100,0,200,5);
+
+  g.structure=readRange(g.key+"Structure",structureDefaults[g.key],0,100,1);
+  g.referenceDiameter=(g.low+(g.high-g.low)*.28)*g.size/100;
   const fields=initialDesign.get(g.key)?.split(",");
   g.custom=false;
   if(!fields)continue;
@@ -1076,11 +1106,47 @@ function setParticleCount(){
   }
   geometry.index.needsUpdate=true;geometry.setDrawRange(0,n);
 }
+// The same point keeps its rank across edits and its destination in the nebula.
+function canopyRidge(out,item,scatter,jitter){
+  const t=item.strandT, angle=item.phase;
+  let height=t,azimuth=angle,reach=1;
+  if(bodyShape==="tiers"){
+    height=(Math.floor(t*7)+.012+.035*jitter*scatter)/7;
+  }else if(bodyShape==="flutes"){
+    azimuth=Math.floor(angle*6/tau)*tau/6+t*tau*1.45/6;
+  }else{
+    const tier=Math.floor(t*13),along=t*13-tier,arms=8+tier%4;
+    azimuth=(Math.floor(angle*arms/tau)+tier*.382)*tau/arms+.12*along;
+    height=(tier+.83-.65*along)/13;
+    reach=.40+.61*along;
+  }
+  azimuth+=(jitter-.5)*.035*scatter;
+  const radius=1.9*(1-height)**.83*reach*canopyRadius(height,azimuth);
+  out.set(radius*Math.cos(azimuth),(height-.5)*5.15,radius*Math.sin(azimuth));
+}
 function applyLayer(g){
   const palette=g.palette.slice(0,g.colors).map(hex=>new THREE.Color(hex).convertLinearToSRGB());
+  const scatter=Math.sqrt(100/g.density);
   for(let i=g.offset;i<g.offset+g.limit;i++){
-    const item=points[i];item.from.copy(item.center).lerp(item.base,Math.sqrt(100/g.density));
-    if(g.key==="root"){
+    const structure=spangles[i]<tau*g.structure/100;
+    const item=points[i];
+    const width=g.key==="body"?1:structure?.15:2.15;
+    item.from.copy(item.center).lerp(item.base,scatter*width);
+    const t=item.strandT;
+    if(g.key==="body"){
+      if(structure)canopyRidge(item.from,item,scatter,seeds[i]);
+      else{
+        const radius=canopyRadius(t,Math.atan2(item.from.z,item.from.x))*(.35+.65*Math.sqrt(seeds[i]));
+        item.from.x*=radius;item.from.z*=radius;
+      }
+    }else if(g.key==="ribbon"){
+      const original=t*tau*4.65+((i-g.offset)%7===0?.36:0);
+      const a=bandAngle(t,i-g.offset)+(original-t*tau*4.65);
+      const delta=a-original,x=item.from.x,z=item.from.z,scale=canopyRadius(t,a);
+      item.from.set((x*Math.cos(delta)-z*Math.sin(delta))*scale,
+        item.from.y+bandLift(t,a)-(1-t)*.15*Math.sin(original*2.4),
+        (z*Math.cos(delta)+x*Math.sin(delta))*scale);
+    }else if(g.key==="root"){
       if(rootShape==="pendant"){
         item.from.sub(item.center).multiplyScalar(.60).add(item.pendant);
       }
@@ -1089,34 +1155,50 @@ function applyLayer(g){
       item.from.y=-2.22+(item.from.y+2.22)*rootForm.rootDepth/100;
     }
     diameters[i]=(g.low+(g.high-g.low)*item.sizeRank)*g.size/8000;
-    palette[Math.floor(seeds[i]*g.colors)].toArray(tones,i*3);
+    const tint=palette[Math.floor(seeds[i]*g.colors)];
+    const weight=structure?1:.82;
+    tones[i*3]=tint.r*weight;tones[i*3+1]=tint.g*weight;tones[i*3+2]=tint.b*weight;
   }
   geometry.attributes.diameter.needsUpdate=true;geometry.attributes.particleTint.needsUpdate=true;
 }
 setParticleCount();particleGroups.forEach(applyLayer);
 
 
-// Account for the screen area covered by additive sprites at extreme size/count settings.
+// Compensate for particle count using the device preset, so resizing keeps opacity stable.
 function layerExposure(g,baselineCount){
-  const typical=(g.low+(g.high-g.low)*.28)*g.size/100;
-  const coverage=g.count/baselineCount*(typical/3.4)**2;
-  return 1/Math.max(1,coverage**.87);
+  const coverage=g.count/baselineCount*(g.referenceDiameter/3.4)**2;
+  return (g.brightness/100)/Math.max(1,coverage**.87);
 }
 geometry.setAttribute("strand",new THREE.Float32BufferAttribute(points.map(p=>p.strandT),1));
-const uniforms={ribbonPhase:{value:0},ribbonWeight:{value:0},pointScale:{value:1},exposure:{value:new THREE.Vector3(1,1,1)},uSpread:{value:0},uTime:{value:0},uPixels:{value:1},uStyle:{value:recipe[0]}};
+geometry.setAttribute("lane",new THREE.Float32BufferAttribute(points.map((_,i)=>i-particleGroups[1].offset),1));
+const bandConfig={value:new THREE.Vector4()};
+function syncBandConfig(){
+  bandConfig.value.set(ribbonLines,ribbonTurns,ribbonShapes.indexOf(ribbonShape),bodyShapes.indexOf(bodyShape));
+}
+syncBandConfig();
+const bandShader=`
+uniform vec4 bandConfig;
+vec3 bandCenter(float t,float lane,float offset){
+  float a=6.2831853*((bandConfig.z==2.?-1.:1.)*t*bandConfig.y+mod(lane,bandConfig.x)/bandConfig.x)+offset;
+  float radius=2.014*pow(1.-t,.83);
+  if(bandConfig.w==1.)radius*=.74+.29*pow(1.-fract(t*7.),1.8);
+  if(bandConfig.w==2.)radius*=.86+.16*cos(6.*a-t*9.110619);
+  float lift=.15*sin(a*2.4)+(bandConfig.z==1.?.23*sin(3.*a):0.);
+  return vec3(radius*cos(a),(t-.5)*5.15+(1.-t)*lift,radius*sin(a));
+}`;
+const uniforms={bandConfig,ribbonPhase:{value:0},ribbonWeight:{value:0},pointScale:{value:1},exposure:{value:new THREE.Vector3(1,1,1)},uSpread:{value:0},uTime:{value:0},uPixels:{value:1},uStyle:{value:recipe[0]}};
 const dust=new THREE.Points(geometry,new THREE.ShaderMaterial({
   transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms,
   vertexShader:`attribute float layer,seed,diameter,phase,strand;attribute vec3 particleTint;varying vec3 chosen;
     uniform float uSpread,uTime,uPixels,uStyle,ribbonPhase,ribbonWeight,pointScale; varying float k,s,tw;
-    vec3 ribbonCenter(float t){
-      float a=t*29.2168117,r=2.014*pow(1.-t,.83);
-      return vec3(r*cos(a),(t-.5)*5.15+.15*sin(a*2.4)*(1.-t),r*sin(a));
-    }
+    attribute float lane;
+    ${bandShader}
     void main(){ chosen=particleTint;k=layer;s=seed;tw=.91+.09*sin(uTime*(.4+seed)+phase);
       vec3 p=position;
       if((k==1.||k==2.)&&ribbonWeight>0.){
         float t=fract(strand+ribbonPhase);
-        p+=(ribbonCenter(t)-ribbonCenter(strand))*ribbonWeight;
+        float accent=mod(lane,7.)==0.?.36:0.;
+        p+=(bandCenter(t,lane,accent)-bandCenter(strand,lane,accent))*ribbonWeight;
         tw*=mix(1.,smoothstep(0.,.026,t)*(1.-smoothstep(.87,1.,t)),ribbonWeight);
       }
       vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
@@ -1200,12 +1282,11 @@ function decorate(i,style){
   }
   return group;
 }
-const maxDensity=1000;
+const maxOrnaments=200;
 for(let style=0;style<5;style++){
   if(style===3&&!extra)continue;
   const items=[],holder=new THREE.Group();world.add(holder);
-  const baseCount=[12,15,19,6,14][style];
-  const n=baseCount*maxDensity/100;
+  const n=maxOrnaments;
   // Each material/shape variant shares its draw calls across all visible copies.
   const variants=Array.from({length:[2,1,3,1,1][style]},(_,variant)=>{
     const template=style===3?extra.makeOrnament():decorate(variant,style);
@@ -1219,19 +1300,31 @@ for(let style=0;style<5;style++){
     });
   });
   for(let i=0;i<n;i++){
-    const t=.10+.76*((i*.61803398875+.17+style*.213)%1),angle=t*tau*4.65+(style===2?.18:-.18);
-    const from=cone(t,angle,1.03);from.y+=.15*Math.sin(angle*2.4)*(1-t)-.09;
-    items.push(moving(from));
+    items.push(moving(vec()));
   }
-  groups.push({style,holder,items,variants,baseCount});
+  groups.push({style,holder,items,variants,count:0});
 }
 const ornamentPose=new THREE.Object3D(),partMatrix=new THREE.Matrix4();
+let lastOrnamentLayout="";
+function layoutOrnaments(){
+  const enabled=groups.filter(g=>extra?.active?g.style===3:ornamentMix.has(ornamentKinds[g.style]));
+  for(const group of groups)group.count=0;
+  if(!enabled.length)return;
+  const total=settings.ornamentCount;
+  // Equal-area bands on a cone and a golden-angle turn separate adjacent ranks.
+  for(let i=0;i<total;i++){
+    const group=enabled[i%enabled.length],item=group.items[group.count++];
+    const t=.09+.80*(1-Math.sqrt(1-(i+.5)/total));
+    const a=i*Math.PI*(3-Math.sqrt(5))+.28;
+    item.from.copy(cone(t,a,1.06*canopyRadius(t,a)));
+  }
+}
 function updateOrnaments(){
-  groups.forEach(({style,holder,items,variants,baseCount})=>{
-    holder.visible=style===3?extra?.active:!extra?.active&&ornamentMix.has(ornamentKinds[style]);
-    holder.visible=holder.visible&&gift.time>=9.95;
+  const layout=[settings.ornamentCount,bodyShape,extra?.active,...ornamentMix].join(",");
+  if(layout!==lastOrnamentLayout){layoutOrnaments();lastOrnamentLayout=layout;}
+  groups.forEach(({style,holder,items,variants,count})=>{
+    holder.visible=count>0&&gift.time>=9.95;
     if(!holder.visible)return;
-    const count=Math.round(baseCount*settings.density/100/(extra?.active?1:Math.max(1,ornamentMix.size)));
     for(const parts of variants)for(const {batch} of parts)batch.count=0;
     for(let i=0;i<count;i++){
       const item=items[i];
@@ -1261,7 +1354,7 @@ function crown(){
 }
 const maxStarGlints=128;
 const crownUniforms={
-  grain:{value:1},glintSize:{value:1},glintPower:{value:.8},
+  structure:{value:.55},brightness:{value:1},grain:{value:1},glintSize:{value:1},glintPower:{value:.8},
   baseTint:{value:new THREE.Color()},glintTint:{value:new THREE.Color()},
   pixels:uniforms.uPixels,time:uniforms.uTime
 };
@@ -1271,35 +1364,32 @@ function particleStar(){
     const angle=i*Math.PI/5,r=i%2?.183:.39;
     return vec(Math.sin(angle)*r,Math.cos(angle)*r,0);
   });
-  // Nested strands of pearls follow the silhouette, with the smaller strands raised toward the centre.
-  const beads=[];
-  for(const [radius,steps,size,shade] of [[1,8,1,.98],[.75,6,.88,.74],[.49,4,.82,.86],[.24,2,.76,.89]]){
-    for(let edge=0;edge<10;edge++){
-      const a=corners[edge],b=corners[(edge+1)%10];
-      for(let j=0;j<steps;j++){
-        const p=a.clone().lerp(b,j/steps).multiplyScalar(radius);
-        p.z=.115*(1-radius*radius);
-        beads.push({p,size,shade});
-      }
-    }
-  }
-  beads.push({p:vec(0,0,.12),size:1.65,shade:1});
+  // Sample all ten edges and their enclosed triangles with stable, interleaved ranks.
+  const beadCount=201;
   for(const glint of [false,true]){
-    const count=glint?maxStarGlints:beads.length,positions=[],traits=[];
+    const count=glint?maxStarGlints:beadCount,positions=[],outline=[],traits=[],ranks=[];
     for(let i=0;i<count;i++){
-      const bead=beads[glint?(i*79)%beads.length:i];
-      positions.push(bead.p.x,bead.p.y,bead.p.z+(glint?.008:0));
-      traits.push(bead.size,bead.shade,i*2.40);
+      const bead=glint?(i*79)%beadCount:i;
+      const edge=bead%10,a=corners[edge],b=corners[(edge+1)%10];
+      const along=(Math.floor(bead/10)+(edge%2)*.4)/21;
+      const rim=a.clone().lerp(b,along);
+      const depth=Math.sqrt(((bead*83)%beadCount+.5)/beadCount);
+      positions.push(rim.x*depth,rim.y*depth,.11*(1-depth*depth)+(glint?.008:0));
+      outline.push(rim.x,rim.y,glint?.008:0);
+      ranks.push(((bead*97)%beadCount+.5)/beadCount);
+      traits.push(.84+.16*depth,.79+.18*depth,i*2.40);
     }
     const geo=new THREE.BufferGeometry();
     geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+    geo.setAttribute("outline",new THREE.Float32BufferAttribute(outline,3));
+    geo.setAttribute("rank",new THREE.Float32BufferAttribute(ranks,1));
     geo.setAttribute("trait",new THREE.Float32BufferAttribute(traits,3));
     const mat=new THREE.ShaderMaterial({
       uniforms:crownUniforms,defines:glint?{GLINT:1}:{},
       transparent:true,depthWrite:false,blending:glint?THREE.AdditiveBlending:THREE.NormalBlending,
-      vertexShader:`attribute vec3 trait;uniform float pixels,time,grain,glintSize;varying float shade;
+      vertexShader:`attribute vec3 trait,outline;attribute float rank;uniform float pixels,time,grain,glintSize,structure;varying float shade;
         void main(){
-          vec4 mv=modelViewMatrix*vec4(position,1.);
+          vec4 mv=modelViewMatrix*vec4(mix(position,outline,step(rank,structure)),1.);
           gl_Position=projectionMatrix*mv;
           float diameter=.063*trait.x*grain;
           shade=trait.y*(.98+.02*sin(time*1.3+trait.z));
@@ -1310,7 +1400,7 @@ function particleStar(){
           float scale=length(modelViewMatrix[0].xyz)*projectionMatrix[1][1]*.3153;
           gl_PointSize=clamp(diameter*pixels*scale/-mv.z,.65,80.);
         }`,
-      fragmentShader:`uniform vec3 baseTint,glintTint;uniform float glintPower;varying float shade;
+      fragmentShader:`uniform vec3 baseTint,glintTint;uniform float glintPower,brightness;varying float shade;
         void main(){
           vec2 pos=2.*gl_PointCoord-1.;float r=length(pos);if(r>1.)discard;
           #ifdef GLINT
@@ -1319,7 +1409,7 @@ function particleStar(){
           #else
             float pearl=exp(-4.*dot(pos-vec2(-.22,.25),pos-vec2(-.22,.25)));
             vec3 tone=mix(baseTint*shade,vec3(1.,.98,.94),.28*pearl);
-            gl_FragColor=vec4(tone,.96*(1.-smoothstep(.40,1.,r)));
+            gl_FragColor=vec4(tone*max(1.,brightness),min(1.,brightness)*.96*(1.-smoothstep(.40,1.,r)));
           #endif
         }`
     });
@@ -1459,10 +1549,11 @@ function giftPoint(out,item,i,t){
     const fan=eased(t,launch,launch+.95);
     const loose=(1-ascent)**2;
     const radius=fan*(2.014*(1-track)**.83+.45*(item.u-.5)*loose);
-    const angle=wrapTop*track+(.92*Math.sin(item.phase)-1.35)*loose;
+    const angle=bandAngle(track,i-particleGroups[1].offset)+(.92*Math.sin(item.phase)-1.35)*loose;
     const y=boxMouth+(5.15*height-2.575-boxMouth)*ascent+
       .15*Math.sin(angle*2.4)*(1-track)*fan+.14*Math.sin(Math.PI*fan)*(1-seed);
-    out.set(radius*Math.cos(angle),y,radius*Math.sin(angle));
+    const profile=canopyRadius(track,angle);
+    out.set(profile*radius*Math.cos(angle),y+(ribbonShape==="wave"?.23*Math.sin(3*angle)*(1-track)*fan:0),profile*radius*Math.sin(angle));
     return out.lerp(item.from,eased(ascent,.82,1));
   }
   const start=1.05+.55*seeds[i],u=progress(t,start,start+1.86);
@@ -1733,7 +1824,7 @@ function panelOpen(open){
 opener.onclick=()=>panelOpen(panel.hidden);
 $("studio-close").onclick=()=>{panelOpen(false);opener.focus();};
 const sceneFields=[
-  {id:"density",title:"装饰密度",max:maxDensity,step:5,initial:535,unit:"%"},
+  {id:"ornamentCount",title:"挂饰数量",max:maxOrnaments,step:1,initial:64,unit:" 个"},
   {id:"snow",title:"背景雪花数量",max:6000,step:10,initial:1540,unit:""},
   {id:"stars",title:"背景星尘数量",max:20000,step:10,initial:5120,unit:""},
   {id:"speed",title:"雪花下落速度",max:4,step:.1,initial:2.2,unit:"×"},
@@ -1752,10 +1843,17 @@ sceneFields.push(
   {id:"crownGrain",title:"星体粒径",min:40,max:200,step:5,initial:50,unit:"%"},
   {id:"crownGlints",title:"发光点数量",max:maxStarGlints,step:1,initial:40,unit:""},
   {id:"crownGlintSize",title:"发光点大小",min:40,max:250,step:5,initial:155,unit:"%"},
-  {id:"crownPower",title:"发光点亮度",max:200,step:5,initial:100,unit:"%"}
+  {id:"crownPower",title:"发光点亮度",max:200,step:5,initial:100,unit:"%"},
+  {id:"crownBrightness",title:"星体粒子亮度",max:200,step:5,initial:100,unit:"%"},
+  {id:"crownStructure",title:"结构粒子占比",max:100,step:1,initial:55,unit:"%"},
+  {id:"crownTrailBrightness",title:"星尘拖尾亮度",max:200,step:5,initial:100,unit:"%"},
+  {id:"lightBrightness",title:"流光粒子亮度",max:200,step:5,initial:100,unit:"%"},
+  {id:"lightStructure",title:"拖尾结构粒子占比",max:100,step:1,initial:70,unit:"%"},
+  {id:"snowBrightness",title:"背景雪花亮度",max:200,step:5,initial:100,unit:"%"},
+  {id:"starsBrightness",title:"背景星尘亮度",max:200,step:5,initial:100,unit:"%"}
 );
 if(mobileDefaults){
-  const defaults={density:415,snow:130,stars:1570,speed:1,photoSize:80,transition:1,
+  const defaults={ornamentCount:50,snow:130,stars:1570,speed:1,photoSize:80,transition:1,
     crownSize:100,crownGrain:100,crownGlints:30,crownGlintSize:100,crownPower:80};
   for(const field of sceneFields)field.initial=defaults[field.id]??field.initial;
 }
@@ -1772,8 +1870,11 @@ function designHash(){
   hash.set("frame",frameStyle.id);
   hash.set(recipeKey,recipe.map(n=>n+1).join(""));
   for(const g of particleGroups){
+    hash.set(g.key+"Brightness",String(g.brightness));
+    hash.set(g.key+"Structure",String(g.structure));
     hash.set(g.key,[...particleFields.map(f=>g[f.key]),...g.palette.map(hex=>hex.slice(1)),Number(g.custom)].join(","));
   }
+  for(const [key,value] of Object.entries({bodyShape,ribbonShape,ribbonLines,ribbonTurns,ornamentCount:settings.ornamentCount}))hash.set(key,String(value));
   hash.set("rootShape",rootShape);
   for(const field of rootFormFields)hash.set(field.key,String(rootForm[field.key]));
   hash.set("scene",sceneFields.map(f=>settings[f.id]).join(","));
@@ -1787,12 +1888,21 @@ for(const [i,field] of sceneFields.entries()){
   const label=document.createElement("label"),title=document.createElement("span");
   const output=document.createElement("output"),input=document.createElement("input");
   input.type="range";input.id="scene-"+field.id;input.min=field.min??0;input.max=field.max;input.step=field.step;
-  const raw=savedScene?.[i];
+  let raw=savedScene?.[i];
+  if(field.id==="ornamentCount"){
+    // The first scene slot used to store a percentage of each enabled style's base count.
+    const legacyBase=[12,15,19,6,14];
+    const weights=ornamentKinds.map((k,j)=>ornamentMix.has(k)?legacyBase[j]:0);
+    const average=weights.reduce((a,b)=>a+b,0)/Math.max(ornamentMix.size,1);
+    raw=initialDesign.get("ornamentCount")??(raw?.trim()?String(Math.round(Number(raw)*average/100)):null);
+  }
   input.value=raw?.trim()&&Number.isFinite(Number(raw))?raw:field.initial;
   label.htmlFor=input.id;title.textContent=field.title;output.setAttribute("for",input.id);
   label.append(title,output,input);$(field.id.startsWith("crown")?"crown-sliders":field.id==="photoSize"?"photo-options":field.id==="ornamentSize"?"ornament-size":field.id.startsWith("tree")?"tree-shape":field.id.startsWith("light")?"light-options":"scene-options").append(label);
   function readValue(){
     settings[field.id]=Number(input.value);
+    if(field.id==="crownStructure")crownUniforms.structure.value=settings.crownStructure/100;
+    if(field.id==="crownBrightness")crownUniforms.brightness.value=settings.crownBrightness/100;
     if(field.id==="crownGrain")crownUniforms.grain.value=settings.crownGrain/100;
     if(field.id==="crownGlints")star.children[1].geometry.setDrawRange(0,settings.crownGlints);
     if(field.id==="crownPower")crownUniforms.glintPower.value=settings.crownPower/100;
@@ -1808,7 +1918,7 @@ for(const [i,field] of sceneFields.entries()){
     output.value=(field.id==="speed"?Number(input.value).toFixed(1):input.value)+field.unit;
   }
   readValue();
-  input.oninput=()=>{readValue();if(field.id==="stars")paintStars();if(field.id==="snow")paintSnow();};
+  input.oninput=()=>{readValue();if(field.id.startsWith("stars"))paintStars();if(field.id.startsWith("snow"))paintSnow();};
   input.onchange=saveCombination;
 }
 const starPlane=$("sky-stars"),snowPlane=$("sky-snow");
@@ -1869,9 +1979,9 @@ function paintStars(){
   paintBackdrop(starsCtx,skyWidth,skyHeight);
   for(let i=0;i<settings.stars;i++){
     const p=skyStars[i],r=.38+1.02*p.size**4,x=p.x*skyWidth,y=p.y*skyHeight;
-    starsCtx.globalAlpha=.16+.41*p.size;starsCtx.fillStyle=i%4?"#e8cd98":"#c1d6da";
+    starsCtx.globalAlpha=Math.min(1,(.16+.41*p.size)*settings.starsBrightness/100);starsCtx.fillStyle=i%4?"#e8cd98":"#c1d6da";
     starsCtx.beginPath();starsCtx.arc(x,y,r,0,tau);starsCtx.fill();
-    if(p.size>.975){starsCtx.globalAlpha=.23;starsCtx.fillRect(x-3*r,y-.45,6*r,.9);starsCtx.fillRect(x-.45,y-3*r,.9,r*6);}
+    if(p.size>.975){starsCtx.globalAlpha=.23*settings.starsBrightness/100;starsCtx.fillRect(x-3*r,y-.45,6*r,.9);starsCtx.fillRect(x-.45,y-3*r,.9,r*6);}
   }
 }
 function paintSnow(){
@@ -1879,7 +1989,7 @@ function paintSnow(){
   snowCtx.fillStyle="#dfebea";
   for(let band=0;band<8;band++){
     const depth=.25+.75*(band+.5)/8, radius=.45+1.3*depth*depth;
-    snowCtx.globalAlpha=.18+.38*depth;
+    snowCtx.globalAlpha=Math.min(1,(.18+.38*depth)*settings.snowBrightness/100);
     snowCtx.beginPath();
     for(let i=band;i<settings.snow;i+=8){
       const p=skySnow[i];
@@ -1942,6 +2052,23 @@ for(const [key,fallback] of Object.entries(wordDefaults)){
 renderWords();
 
 
+const bodySelect=$("body-shape"),bandSelect=$("ribbon-shape"),linesInput=$("ribbon-lines"),turnsInput=$("ribbon-turns");
+bodySelect.value=bodyShape;bandSelect.value=ribbonShape;linesInput.value=ribbonLines;turnsInput.value=ribbonTurns;
+function showBandValues(){
+  linesInput.labels[0].querySelector("output").value=linesInput.value;
+  turnsInput.labels[0].querySelector("output").value=turnsInput.value;
+}
+showBandValues();
+function updateStructure(){
+  const bodyChanged=bodyShape!==bodySelect.value;
+  bodyShape=bodySelect.value;ribbonShape=bandSelect.value;
+  ribbonLines=Number(linesInput.value);ribbonTurns=Number(turnsInput.value);
+  if(bodyChanged)applyLayer(particleGroups[0]);
+  applyLayer(particleGroups[1]);syncBandConfig();showBandValues();geometryDirty=true;
+}
+for(const control of [bodySelect,bandSelect,linesInput,turnsInput]){
+  control.oninput=updateStructure;control.onchange=()=>{updateStructure();saveCombination();};
+}
 const rootShapeSelect=$("root-shape");
 rootShapeSelect.value=rootShape;
 rootShapeSelect.onchange=()=>{
@@ -1963,9 +2090,16 @@ for(const field of rootFormFields){
 const layerInputs=new Map(),colorInputs=[];
 let editedLayer=particleGroups[0];
 function syncLayerEditor(){
-  $("root-form").hidden=editedLayer.key!=="root";
+  const editingFlow=editedLayer===null;
+  $("grain-editor").hidden=editingFlow;
+  $("flow-editor").hidden=!editingFlow;
+  $("flow-layer").setAttribute("aria-pressed",String(editingFlow));
   for(const g of particleGroups)$(g.key+"-layer").setAttribute("aria-pressed",String(g===editedLayer));
-  for(const f of particleFields){
+  if(editingFlow)return;
+  $("body-form").hidden=editedLayer.key!=="body";
+  $("ribbon-form").hidden=editedLayer.key!=="ribbon";
+  $("root-form").hidden=editedLayer.key!=="root";
+  for(const f of layerControls){
     const {slider,output}=layerInputs.get(f.key);
     slider.max=f.max??editedLayer.limit;slider.value=editedLayer[f.key];
     output.value=slider.value+(f.unit||"");
@@ -1975,10 +2109,11 @@ function syncLayerEditor(){
     input.setAttribute("aria-label",editedLayer.name+"颜色 "+(i+1));
   });
 }
+$("flow-layer").onclick=()=>{editedLayer=null;syncLayerEditor();};
 for(const g of particleGroups){
   $(g.key+"-layer").onclick=()=>{editedLayer=g;syncLayerEditor();};
 }
-for(const f of particleFields){
+for(const f of layerControls){
   const label=document.createElement("label"),title=document.createElement("span"),output=document.createElement("output"),slider=document.createElement("input");
   title.textContent=f.name;slider.type="range";slider.id="particle-"+f.key;slider.min=f.min;slider.step=f.step;
   slider.setAttribute("aria-label",f.name);label.htmlFor=slider.id;
@@ -1988,7 +2123,7 @@ for(const f of particleFields){
     editedLayer[f.key]=Number(slider.value);
     if(f.key==="low")editedLayer.high=Math.max(editedLayer.low,editedLayer.high);
     if(f.key==="high")editedLayer.low=Math.min(editedLayer.low,editedLayer.high);
-    if(f.key==="count")setParticleCount();else applyLayer(editedLayer);
+    if(f.key==="count")setParticleCount();else if(f.key!=="brightness")applyLayer(editedLayer);
     geometryDirty=true;syncLayerEditor();
   };
   slider.onchange=saveCombination;
@@ -2272,7 +2407,7 @@ function drawStarGlow(t,dt){
     const angle=i*2.4+clock*.22;
     s.position.x+=radius*Math.cos(angle);s.position.y+=radius*Math.sin(angle);
     s.visible=true;s.scale.setScalar(.18*(1-.74*age)*scale*(.8+.36*pulse));
-    s.material.opacity=reveal*(1-.88*age)*(.47+.33*pulse)*(1-.54*idle);
+    s.material.opacity=settings.crownTrailBrightness/100*reveal*(1-.88*age)*(.47+.33*pulse)*(1-.54*idle);
   }
 }
 function giftOrnament(o,item,t){
@@ -2290,16 +2425,22 @@ const streamGeometry=new THREE.BufferGeometry(),trackIndex=[],tailFraction=[];
 for(let i=0;i<maxHeads;i++)for(let j=0;j<=tailSteps;j++){trackIndex.push(i);tailFraction.push(j/tailSteps);}
 streamGeometry.setAttribute("position",new THREE.Float32BufferAttribute(new Float32Array(trackIndex.length*3),3));
 streamGeometry.setAttribute("head",new THREE.Float32BufferAttribute(trackIndex,1));streamGeometry.setAttribute("tail",new THREE.Float32BufferAttribute(tailFraction,1));
-const flow={color:{value:new THREE.Color()},phase:{value:0},heads:{value:1},size:{value:1},tailLength:{value:1},pixels:{value:1},opacity:{value:1}};
+const flow={bandConfig,structure:{value:.7},color:{value:new THREE.Color()},phase:{value:0},heads:{value:1},size:{value:1},tailLength:{value:1},pixels:{value:1},opacity:{value:1}};
 const streamLights=new THREE.Points(streamGeometry,new THREE.ShaderMaterial({
   transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:flow,
-  vertexShader:`attribute float head,tail;uniform float phase,heads,size,tailLength,pixels,opacity;varying float bright,tr;
+  vertexShader:`attribute float head,tail;uniform float phase,heads,size,tailLength,pixels,opacity,structure;varying float bright,tr;
+  ${bandShader}
   void main(){
     float travel=phase-head/max(heads,1.)-tail*tailLength*.055;
     float cycle=fract(max(0.,travel));
-    float t=.967*(.48*cycle+.52*cycle*cycle),a=t*29.2168117,r=2.014*pow(1.-t,.83);
+    float t=.967*(.48*cycle+.52*cycle*cycle);
     float taper=1.-smoothstep(.66,.966,t);
-    vec3 p=vec3(r*cos(a),(t-.5)*5.15+.15*sin(a*2.4)*(1.-t),r*sin(a));
+    vec3 p=bandCenter(t,head,0.);
+    float sampleId=head*59.+floor(tail*100.+.5);
+    float rank=fract((sampleId+.5)*.618034);
+    float width=step(structure,rank)*sqrt(tail)*.10*(1.-t);
+    float angle=sampleId*2.39996;
+    p+=width*vec3(cos(angle),sin(angle),sin(angle*1.7));
     vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
     gl_PointSize=clamp((.115-.070*tail)*mix(.42,1.,taper)*size*pixels/-mv.z,1.,52.);
     tr=tail;bright=step(0.,travel)*opacity*pow(1.-tail,1.6)*taper*smoothstep(0.,.023,t)*mix(1.,.23,step(.001,tail));
@@ -2336,7 +2477,8 @@ function drawFinale(dt){
   flow.phase.value=reduced?1:lightTravel;flow.heads.value=settings.lightCount;
   flow.color.value.set($("flow-color").value).convertLinearToSRGB();
   flow.size.value=settings.lightSize*uniforms.pointScale.value;flow.tailLength.value=settings.lightTail;
-  flow.pixels.value=uniforms.uPixels.value;flow.opacity.value=fade*eased(after,.5,1.0);
+  flow.pixels.value=uniforms.uPixels.value;flow.opacity.value=fade*eased(after,.5,1.0)*settings.lightBrightness/100;
+  flow.structure.value=settings.lightStructure/100;
   streamGeometry.setDrawRange(0,settings.lightCount*(1+tailSteps));
 }
 
