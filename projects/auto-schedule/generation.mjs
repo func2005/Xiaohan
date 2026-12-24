@@ -6,6 +6,11 @@ import { createInterface } from 'node:readline';
 
 const encode = { 店经理:'manager', 值班:'duty', 普通伙伴:'regular', 灵工:'flex', 全部岗位:'all', 所有伙伴:'all' };
 const decode = {manager:'店经理',duty:'值班',regular:'普通伙伴',flex:'灵工'};
+// Persist the contract version before the Python process starts, including
+// launches that are cancelled or time out before stdout is available.
+const rulesVersion = 'store-cpsat-v3';
+const stageLabels = {templates:'匹配班次模板',fairness:'平衡岗位班次',target:'优化目标覆盖',excess:'减少超额排班',cost:'优化成本',hours:'优化总工时'};
+const generationError = (message, status = 500) => Object.assign(new Error(message), {status});
 const hash = data => createHash('sha256').update(JSON.stringify(data)).digest('hex');
 const dateAt = (week, day) => new Date(Date.parse(week) + day*86400000).toISOString().slice(0,10);
 const minutes = time => Number(time.slice(-5,-3))*60 + Number(time.slice(-2));
@@ -53,21 +58,22 @@ export function generationService({db,root,fail,transaction,validateShift,bootst
       const timer = setTimeout(()=>{ job.timedOut=true; child.kill(); },timeout);
       let output='';
       child.stdout.setEncoding('utf8');
-      child.stdout.on('data',s=>{output+=s; if(output.length>16000000) child.kill();});
+      child.stdout.on('data',s=>{output+=s; if(output.length>16000000) { job.oversized=true; child.kill(); }});
       createInterface({input:child.stderr}).on('line',line=>{
-        try { const progress=JSON.parse(line); if(progress.stage) job.stage=progress.stage; } catch { /* not a progress event */ }
+        try { const progress=JSON.parse(line); if(progress.stage) job.stage=stageLabels[progress.stage] || progress.stage; } catch { /* not a progress event */ }
       });
-      child.on('error',()=>{clearTimeout(timer);reject(new Error('求解器无法启动，请检查项目运行环境'));});
+      child.on('error',()=>{clearTimeout(timer);reject(generationError('求解器无法启动，请检查本地 Python 环境，已保留原班表'));});
       child.stdin.on('error',()=>{}); // close supplies the exit status on a broken pipe
       child.on('close',code=>{
         clearTimeout(timer);
-        if(job.cancelled) return resolve({status:'cancelled',message:'生成已取消'});
-        if(job.timedOut) return reject(new Error('生成超时，已保留原班表'));
+        if(job.cancelled) return resolve({version:1,status:'cancelled',rulesVersion,message:'生成已取消，原班表保持不变'});
+        if(job.timedOut) return reject(generationError('生成超时，已保留原班表',504));
+        if(job.oversized) return reject(generationError('求解结果过大，已保留原班表'));
         try {
           const result=JSON.parse(output);
           if(code!==0 && result.status==='generated') throw Error();
           resolve(result);
-        } catch {reject(new Error('求解器异常退出，请检查本地运行环境'));}
+        } catch {reject(generationError('求解器异常退出或返回格式无效，已保留原班表'));}
       });
       child.stdin.end(JSON.stringify(input));
     });
@@ -87,6 +93,7 @@ export function generationService({db,root,fail,transaction,validateShift,bootst
       seen.add(key);
       const e = employees.get(s.employee_id);
       if(!e) fail('班次员工不在本周名单内');
+      if((e.role==='灵工'||e.employment_type==='灵工') && (work(s)!==120 || s.break_start || s.break_end)) fail('灵工只能连续工作两小时');
       const info=totals.get(e.id);
       const day=hours(s.date);
       info[s.start_time.endsWith(day.opening_time)?'opening':s.end_time.endsWith(day.closing_time)?'closing':'middle']++;
@@ -100,6 +107,7 @@ export function generationService({db,root,fail,transaction,validateShift,bootst
     for(const s of src.adjacent) seen.add(s.employee_id+'|'+s.date);
     for(const e of src.employees) {
       const net=totals.get(e.id).hours;
+      if(e.role==='普通伙伴' && rows.filter(row=>row.employee_id===e.id).length>4) fail(e.name+' 本周工作超过四天');
       if(net<e.min_hours || net>e.max_hours) fail(`${e.name} 的周工时超出限制（${net.toFixed(2)}h，允许 ${e.min_hours || 0}-${e.max_hours}h）`);
       let n=0;
       for(let i=-6;i<=12;i++) {
@@ -163,32 +171,41 @@ export function generationService({db,root,fail,transaction,validateShift,bootst
     const inputVersion=hash(src);
     const runId=randomUUID();
     const job={week,runId,started:Date.now(),stage:'准备整周候选班次'};
-    db.prepare('INSERT INTO generation_runs(id,week,created,status,input_version,template_version,snapshot) VALUES (?,?,?,?,?,?,?)')
-      .run(runId,week,new Date().toISOString(),'running',inputVersion,summary.templateVersion,JSON.stringify(src));
+    db.prepare('INSERT INTO generation_runs(id,week,created,status,input_version,template_version,rules_version,snapshot) VALUES (?,?,?,?,?,?,?,?)')
+      .run(runId,week,new Date().toISOString(),'running',inputVersion,summary.templateVersion,rulesVersion,JSON.stringify(src));
     active=job;
-    function finish(status,diag,rules,output=null) {
+    let result;
+    function finish(status,diag,output=null) {
+      const version=result?.rulesVersion || result?.diagnostics?.rulesVersion || rulesVersion;
+      const diagnostics={...result?.diagnostics,...diag,stage:job.stage,rulesVersion:version};
       db.prepare('UPDATE generation_runs SET status=?,diagnostics=?,rules_version=?,output_hash=?,elapsed_ms=? WHERE id=?')
-        .run(status,JSON.stringify(diag||{}),rules||null,output,Date.now()-job.started,runId);
+        .run(status,JSON.stringify(diagnostics),version,output,Date.now()-job.started,runId);
     }
     try {
-      const result=await runSolver(job,payload(week,src),Math.min(180000,Math.max(1,Number(data.timeoutMs)||120000)));
-      if(result.status!=='generated'||result.version!==1||result.conflicts?.length||!Array.isArray(result.shifts)) {
-        const message=result.message||result.diagnostics?.error||result.diagnostics?.messages?.join('，')||'无法满足全部硬约束，请检查值班覆盖、锁定和工时限制';
-        finish(result.status||'failed',{message,conflicts:result.conflicts},result.rulesVersion);
+      result=await runSolver(job,payload(week,src),Math.min(180000,Math.max(1,Number(data.timeoutMs)||120000)));
+      if(result?.version!==1 || !['generated','infeasible','failed','cancelled'].includes(result.status)
+        || (result.status==='generated' && (!Array.isArray(result.shifts) || result.conflicts?.length))) {
+        throw generationError('求解结果未通过格式或冲突检查，已保留原班表');
+      }
+      if(result.status!=='generated') {
+        const message=result.message||result.diagnostics?.error||result.conflicts?.[0]?.reason||result.diagnostics?.messages?.[0]||'无法满足全部硬约束，请检查值班覆盖、锁定和工时限制';
+        finish(result.status,{message,conflicts:result.conflicts,gapCount:result.gaps?.length});
         return {...result,runId,message,committed:false};
       }
+      job.stage='校验并提交班表';
       return transaction(()=>{
         if(hash(snapshot(week))!==inputVersion) fail('生成期间输入已更改，已放弃本次结果',409);
         const locked=new Set(src.shifts.filter(s=>s.locked).map(s=>s.id));
         const proposed=result.shifts.filter(s=>!locked.has(s.id)).map(s=>({...s,id:'gen-'+randomUUID(),role:decode[s.role]||s.role,manager_adjusted:0}));
         const rows=replace(week,proposed);
         const verified=audit(week,src,rows);
-        finish('committed',{...result.diagnostics,summary:verified.summary,gapCount:verified.gaps.length},result.rulesVersion,hash(rows));
+        finish('committed',{summary:verified.summary,gapCount:verified.gaps.length},hash(rows));
         return {...result,...verified,shifts:rows,runId,inputVersion,committed:true};
       });
     } catch(err) {
-      finish('failed',{message:err.message});
-      throw err;
+      const failure=err.status ? err : generationError(result ? '班表提交失败，已回退到生成前班表' : '求解器运行失败，已保留原班表');
+      finish('failed',{status:'failed',message:failure.message,detail:err.message});
+      throw failure;
     } finally {active=null;}
   }
   function cancel(data) {

@@ -13,13 +13,41 @@ assert.equal(validateDemandDocument({ ...valid, rows: [{ ...valid.rows[0], weekd
 assert.equal(validateDemandDocument({ ...valid, rows: [{ ...valid.rows[0], start: '07:05' }] }).valid, false);
 assert.equal(validateDemandDocument({ ...valid, uncertainties: [{ rowIndex: 0, field: 'start', reason: '不确定' }] }).valid, false);
 assert.equal(localTextToPayload('2026-12-21 07:00-10:00 1/2/3', '2026-12-21').rows.length, 1);
+for (const patch of [
+  { minimum: null }, { minimum: '' }, { minimum: false }, { minimum: '1' },
+  { date: '2026-12-28' }, { date: '2026-12-20', weekday: 7 },
+  { scope: 'role', role: '全部岗位' }, { scope: 'typo', role: '值班' },
+  { confidence: 0.4 }, { confidence: 'unknown' },
+]) {
+  assert.equal(validateDemandDocument({ ...valid, rows: [{ ...valid.rows[0], ...patch }] }).valid, false, JSON.stringify(patch));
+}
+for (const patch of [{ rows: [] }, { uncertainties: null }, { uncertainties: [null] }, { uncertainties: [{}] }]) {
+  assert.equal(validateDemandDocument({ ...valid, ...patch }).valid, false, JSON.stringify(patch));
+}
+assert.equal(validateDemandDocument({ ...valid, weekStart: '2026-02-23', rows: [{ ...valid.rows[0], date: '2026-02-29', weekday: 7 }] }).valid, false);
+const mixedText = localTextToPayload('2026-12-21 07:00-10:00 1/2/3\n2026-12-21 时间未知 1/2/3', valid.weekStart);
+assert.equal(validateDemandDocument(mixedText).valid, false);
+assert.equal(mixedText.uncertainties[0].rowIndex, 1);
 
 const db = new DatabaseSync(':memory:');
 db.exec('CREATE TABLE demands (id TEXT PRIMARY KEY, date TEXT, start_time TEXT, end_time TEXT, role TEXT, minimum INTEGER, target INTEGER, maximum INTEGER)');
-const handler = createDemandImport({ db });
+let readOnly = false;
+const handler = createDemandImport({ db, assertWritable() { if (readOnly) throw new Error('只读'); } });
 const request = body => ({ method: 'POST', on(event, callback) { if (event === 'data') callback(JSON.stringify(body)); if (event === 'end') callback(); } });
+const emptyConfig = await handler('/api/ai/config', { method: 'GET' });
+assert.deepEqual(emptyConfig.config.send_scope, { confirmed: false, fields: [] });
+const wrongWeek = await handler('/api/import/preview', request({ weekStart: '2026-12-28', payload: valid }));
+assert.equal(wrongWeek.preview.valid, false);
+assert.equal(wrongWeek.preview.token, null);
+const badSource = await handler('/api/import/preview', request({ source: 'text', weekStart: valid.weekStart, text: '2026-12-21 07:00-10:00 1/2/3\n错误行' }));
+assert.equal(badSource.preview.valid, false);
+assert.equal(badSource.preview.token, null);
 const first = await handler('/api/import/preview', request({ payload: valid }));
 assert.equal(first.preview.totalPoints, 12);
+await assert.rejects(() => handler('/api/import/confirm', request({ weekStart: '2026-12-28', payload: valid, token: first.preview.token })), /错误|目标周/);
+readOnly = true;
+await assert.rejects(() => handler('/api/import/confirm', request({ payload: valid, token: first.preview.token })), /只读/);
+readOnly = false;
 const committed = await handler('/api/import/confirm', request({ payload: valid, token: first.preview.token }));
 assert.equal(committed.imported, 12);
 assert.equal(db.prepare('SELECT COUNT(*) AS count FROM demands').get().count, 12);
@@ -39,6 +67,10 @@ assert.match(roleOutOfScope.preview.errors[0].reason, /岗位超出/);
 const corrected = { ...valid, rows: [{ ...valid.rows[0], minimum: 2, target: 3, maximum: 4 }] };
 const correctedPreview = await handler('/api/import/preview', request({ payload: corrected }));
 assert.equal(correctedPreview.preview.points[0].minimum, 2);
+db.prepare('UPDATE demands SET maximum=8 WHERE start_time=?').run('07:00');
+await assert.rejects(() => handler('/api/import/confirm', request({ payload: corrected, token: correctedPreview.preview.token })), /重新预览/);
+assert.equal(db.prepare('SELECT maximum FROM demands WHERE start_time=?').get('07:00').maximum, 8);
+assert.equal(db.prepare('SELECT count(*) AS n FROM demand_import_logs').get().n, 1);
 
 const retentionDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'schedule-import-'));
 const retentionDb = new DatabaseSync(':memory:');
@@ -67,6 +99,30 @@ globalThis.fetch = async (url, options) => {
   return { status: 200, ok: true, async json() { return { choices: [{ message: { content: JSON.stringify(valid) } }] }; } };
 };
 const visualPreview = await retentionHandler('/api/import/preview', request({ source: 'image', image, weekStart: valid.weekStart, scope: { dates: ['2026-12-21'] } }));
+const connectionTests = [];
+for (const ok of [false, true]) {
+  globalThis.fetch = async (url, options) => {
+    connectionTests.push(JSON.parse(options.body));
+    return { status: 200, ok: true, async json() { return { choices: [{ message: { content: JSON.stringify({ ok }) } }] }; } };
+  };
+  const result = await retentionHandler('/api/ai/test', request({}));
+  assert.equal(result.ok, ok);
+  assert.match(result.message, ok ? /成功/ : /失败/);
+}
+assert.equal(connectionTests[0].response_format.type, 'json_object');
+globalThis.fetch = async (url, options) => {
+  const body = JSON.parse(options.body);
+  assert.equal(body.response_format.type, 'json_object');
+  const payload = body.messages[0].content[0].text.includes('explanation')
+    ? { explanation: '已检查本周班次。' } : { suggestions: ['复查需求'] };
+  return { status: 200, ok: true, async json() { return { choices: [{ message: { content: JSON.stringify(payload) } }] }; } };
+};
+const explanation = await retentionHandler('/api/ai/explain', request({ diagnostics: { minimumGaps: 2 } }));
+assert.equal(explanation.explanation, '已检查本周班次。');
+const suggested = await retentionHandler('/api/ai/suggest', request({ payload: valid }));
+assert.deepEqual(suggested.suggestions, ['复查需求']);
+globalThis.fetch = async () => { throw new Error('unavailable'); };
+await assert.rejects(() => retentionHandler('/api/ai/test', request({})), /连接失败/);
 globalThis.fetch = originalFetch;
 assert.equal(visualPreview.preview.valid, true);
 assert.equal(visualRequest.body.response_format.type, 'json_schema');

@@ -4,16 +4,16 @@
 
 ## 直接使用
 
-1. 在 [版本下载页](https://github.com/func2005/Xiaohan/releases/tag/auto-schedule-v1.0.0) 选择 `AutoSchedule-v1.0.0-windows-x64.zip`。自动生成的 Source code 压缩包仅含源码。
+1. 使用本地构建生成的 Windows x64 便携包。历史 v1.0.0 压缩包不含本次修复。
 2. 在 Windows 10/11 x64 上完整解压至可写目录，双击 `AutoSchedule\Start-AutoSchedule.cmd`。无需另装 Node.js、Python 或求解器。
 3. 保持命令窗口打开，在浏览器访问 [本地工作台](http://127.0.0.1:4173)。使用完毕后按 Ctrl+C 停止服务。若端口冲突，可在启动前用 PowerShell 设置 `$env:PORT = '4183'`，再访问对应端口。
 
-首次启动会创建 `data/schedule.sqlite`，写入当周示例班表和 11 名编号员工。可在门店设置中修改店名及营业时间。更新或移动目录前请停止服务，单独备份整个 `data` 文件夹。不要对外分享包含数据的运行目录。服务只监听本机回环地址，适合单机使用。
+首次启动会创建 `data/schedule.sqlite`，可选择从空门店开始或载入当周示例班表和 11 名编号员工。已有数据库不重复初始化。可在门店设置中修改店名及营业时间。更新或移动目录前请停止服务，单独备份整个 `data` 文件夹。不要对外分享包含数据的运行目录。服务只监听本机回环地址，适合单机使用。
 
 ## 排班规则
 
 - 每个营业时段有店经理或值班在岗，管理岗交接不重叠。默认开店后 15 分钟及闭店前 30 分钟恰好两人，包含一名管理岗。
-- 自动生成保留锁定班次，经理可以手动编辑。员工可排日期通过禁排区间限定。每人每天最多一段班，普通伙伴每周最多工作四天。
+- 自动生成保留锁定班次。锁定状态只影响自动生成，经理仍可手动编辑、换人、换班或删除，改动后自动标记为锁定。员工可排日期通过禁排区间限定。每人每天最多一段班，普通伙伴每周最多工作四天。
 - 硬约束不可行时保留原班表。普通需求不足时显示缺口。可按优先级权衡模板、公平、目标覆盖与成本，班表可能随求解过程变化。
 - 日视图和岗位需求中，可多选或取消全部曲线。按住数字键 1、2、3 临时选择最低、目标、最高人数。
 
@@ -39,6 +39,8 @@ npm run serve
 ```powershell
 node --test tests/demand-controls.test.mjs
 node tests/import-ai.mjs
+node tests/week-templates.mjs
+node --test solver/tests/generation.test.mjs
 .\.venv\Scripts\python.exe -X utf8 -B -m unittest solver.tests.test_schedule_solver solver.test_fixed_scenarios solver.test_cpsat_scenarios -v
 ```
 

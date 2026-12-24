@@ -42,9 +42,9 @@ function parseClock(value) {
   return h * 60 + m;
 }
 function dateValue(value) {
-  if (!DATE.test(String(value || ''))) return null;
+  if (typeof value !== 'string' || !DATE.test(value)) return null;
   const d = new Date(`${value}T00:00:00Z`);
-  return Number.isNaN(d.getTime()) ? null : d;
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value ? d : null;
 }
 function isoWeekday(value) {
   const day = dateValue(value)?.getUTCDay();
@@ -65,6 +65,7 @@ function monday(value) {
 function rowKey(date, start, role) { return `${date}|${start}|${role}`; }
 function safeJson(value) { return JSON.stringify(value, (_, item) => typeof item === 'string' && item.length > 10000 ? `${item.slice(0, 10000)}…` : item); }
 function normaliseScope(scope = {}, strict = false) {
+  if (strict && scope.dates !== undefined && !Array.isArray(scope.dates)) throw error('导入日期范围必须是日期数组');
   const rawDates = Array.isArray(scope.dates) ? scope.dates.map(String) : [];
   const invalidDate = rawDates.some(date => !DATE.test(date) || !dateValue(date));
   const startValue = scope.start ? String(scope.start) : '';
@@ -74,7 +75,7 @@ function normaliseScope(scope = {}, strict = false) {
   if ((strict && startValue && parseClock(startValue) % 15) || (strict && endValue && parseClock(endValue) % 15)) throw error('导入范围时间必须按 15 分钟对齐');
   if (strict && startValue && endValue && parseClock(startValue) >= parseClock(endValue)) throw error('导入范围开始时间必须早于结束时间');
   const rawRole = scope.role ? String(scope.role) : '';
-  const role = rawRole === 'all' ? DEMAND_ALL : rawRole;
+  const role = ['all', '所有伙伴'].includes(rawRole) ? DEMAND_ALL : rawRole;
   if (strict && role && role !== DEMAND_ALL && role !== '所有伙伴' && !ROLE_NAMES.includes(role)) throw error('导入范围岗位无效');
   const dates = [...new Set(rawDates.filter(date => DATE.test(date) && dateValue(date)))].sort();
   const start = startValue && CLOCK.test(startValue) ? startValue : '';
@@ -128,26 +129,26 @@ function sendJson(response, status, payload) {
 }
 
 function normalisePayload(value) {
-  if (Array.isArray(value)) return { version: 1, rows: value, uncertainties: [] };
-  if (!value || typeof value !== 'object') throw error('需求导入必须是 JSON 对象');
-  return { version: 1, uncertainties: [], ...value };
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw error('需求导入必须是 JSON 对象');
+  return value;
 }
 
 export function validateDemandDocument(input, options = {}) {
   const payload = normalisePayload(input);
   const failures = [];
   const warnings = [];
-  if (Number(payload.version) !== 1) failures.push({ field: 'version', reason: '只支持需求交换格式 v1' });
+  if (payload.version !== 1) failures.push({ field: 'version', reason: '只支持需求交换格式 v1' });
   const weekStart = payload.weekStart;
-  if (!DATE.test(String(weekStart || '')) || monday(weekStart) !== weekStart) failures.push({ field: 'weekStart', reason: 'weekStart 必须是周一日期' });
-  if (!Array.isArray(payload.rows) || payload.rows.length > MAX_ROWS) failures.push({ field: 'rows', reason: `rows 必须是数组且最多 ${MAX_ROWS} 条` });
-  const rows = Array.isArray(payload.rows) ? payload.rows : [];
-  const uncertain = Array.isArray(payload.uncertainties) ? payload.uncertainties : [{ rowIndex: -1, field: 'uncertainties', reason: 'uncertainties 必须是数组' }];
+  if (!dateValue(weekStart) || monday(weekStart) !== weekStart) failures.push({ field: 'weekStart', reason: 'weekStart 必须是周一日期' });
+  if (options.weekStart !== undefined && options.weekStart !== weekStart) failures.push({ field: 'weekStart', reason: '导入文件与当前目标周不一致' });
+  const rows = Array.isArray(payload.rows) && payload.rows.length <= MAX_ROWS ? payload.rows : [];
+  if (!rows.length) failures.push({ field: 'rows', reason: `请提供 1 至 ${MAX_ROWS} 条需求记录` });
   const scope = options.scope || {};
   const allowedDates = Array.isArray(scope.dates) && scope.dates.length ? new Set(scope.dates) : null;
+  if (scope.dates?.some(date => monday(date) !== weekStart)) failures.push({ field: 'dates', reason: '日期范围超出目标周' });
   const startLimit = scope.start ? parseClock(scope.start) : null;
   const endLimit = scope.end ? parseClock(scope.end) : null;
-  const roleLimit = scope.role && scope.role !== '所有伙伴' ? scope.role : '';
+  const roleLimit = ['all', '所有伙伴'].includes(scope.role) ? DEMAND_ALL : scope.role;
   const points = [];
   const keys = new Set();
   rows.forEach((row, rowIndex) => {
@@ -155,23 +156,30 @@ export function validateDemandDocument(input, options = {}) {
     const date = row.date;
     const start = row.start;
     const end = row.end;
-    const role = row.scope === 'all' ? DEMAND_ALL : (row.scope === 'role' ? row.role : row.role || row.scope);
+    const role = row.scope === 'all' ? DEMAND_ALL : row.role;
     const rowErrors = [];
-    if (!DATE.test(String(date || '')) || !dateValue(date)) rowErrors.push(['date', '日期格式无效']);
-    if (DATE.test(String(date || '')) && Number(row.weekday) !== isoWeekday(date)) rowErrors.push(['weekday', '星期与日期不一致']);
+    if (!dateValue(date)) rowErrors.push(['date', '日期格式无效']);
+    else if (monday(date) !== weekStart) rowErrors.push(['date', '日期超出目标周']);
+    if (row.weekday !== isoWeekday(date)) rowErrors.push(['weekday', '星期与日期不一致']);
     if (!CLOCK.test(String(start || ''))) rowErrors.push(['start', '开始时间必须为 HH:mm']);
     if (!CLOCK.test(String(end || ''))) rowErrors.push(['end', '结束时间必须为 HH:mm']);
     const startMin = parseClock(start); const endMin = parseClock(end);
     if (Number.isFinite(startMin) && Number.isFinite(endMin) && (startMin >= endMin || startMin % 15 || endMin % 15)) rowErrors.push(['time', '时段必须为同日、15 分钟对齐的连续区间']);
-    if (role !== DEMAND_ALL && !ROLE_NAMES.includes(role)) rowErrors.push(['role', '岗位范围无效']);
-    if (!['all', 'role'].includes(row.scope) && role !== DEMAND_ALL && !ROLE_NAMES.includes(role)) rowErrors.push(['scope', 'scope 必须为 all 或 role']);
-    const numbers = ['minimum', 'target', 'maximum'].map(name => Number(row[name]));
-    if (numbers.some(value => !Number.isInteger(value) || value < 0) || numbers[0] > numbers[1] || numbers[1] > numbers[2]) rowErrors.push(['minimum', '最低、目标、最大必须为非负整数且按顺序递增']);
+    if (row.scope === 'role' && !ROLE_NAMES.includes(role)) rowErrors.push(['role', '岗位范围无效']);
+    if (!['all', 'role'].includes(row.scope)) rowErrors.push(['scope', 'scope 必须为 all 或 role']);
+    const numbers = [row.minimum, row.target, row.maximum];
+    for (const field of ['minimum', 'target', 'maximum']) {
+      if (!Number.isSafeInteger(row[field]) || row[field] < 0) rowErrors.push([field, '人数必须是非负整数']);
+    }
+    if (numbers.every(Number.isSafeInteger) && (row.minimum > row.target || row.target > row.maximum)) rowErrors.push(['target', '人数应满足最低 ≤ 目标 ≤ 最大']);
     if (allowedDates && !allowedDates.has(date)) rowErrors.push(['date', '日期超出本次导入范围']);
     if (startLimit !== null && Number.isFinite(startMin) && startMin < startLimit) rowErrors.push(['start', '开始时间超出导入范围']);
     if (endLimit !== null && Number.isFinite(endMin) && endMin > endLimit) rowErrors.push(['end', '结束时间超出导入范围']);
     if (roleLimit && role !== roleLimit) rowErrors.push(['role', '岗位超出导入范围']);
-    if (row.confidence !== undefined && Number(row.confidence) < 0.8) warnings.push({ rowIndex, field: 'confidence', confidence: Number(row.confidence), reason: '置信度低于 0.8，修正后才能确认' });
+    if (row.confidence !== undefined) {
+      if (!Number.isFinite(row.confidence) || row.confidence < 0 || row.confidence > 1) rowErrors.push(['confidence', '置信度必须为 0 到 1 之间的数值']);
+      else if (row.confidence < 0.8) warnings.push({ rowIndex, field: 'confidence', confidence: row.confidence, reason: '置信度低于 0.8，修正后才能确认' });
+    }
     rowErrors.forEach(([field, reason]) => failures.push({ rowIndex, field, reason }));
     if (rowErrors.length) return;
     for (let minute = startMin; minute < endMin; minute += 15) {
@@ -184,13 +192,11 @@ export function validateDemandDocument(input, options = {}) {
       points.push({ rowIndex, date, start_time: pointStart, end_time: pointEnd, role, minimum: numbers[0], target: numbers[1], maximum: numbers[2], note: row.note || null });
     }
   });
-  (Array.isArray(payload.uncertainties) ? payload.uncertainties : []).forEach(item => warnings.push({ ...item, reason: item.reason || '待确认的不确定字段' }));
-  if (failures.length) warnings.push({ reason: '存在错误，确认接口将拒绝写入' });
-  if (warnings.some(item => Number(item.confidence) < 0.8 || item.rowIndex !== undefined && item.field && item.reason)) {
-    // Explicit uncertainties are blocking. Ordinary informational warnings remain visible.
-    const explicit = (Array.isArray(payload.uncertainties) && payload.uncertainties.length) || warnings.some(item => item.field === 'confidence' && Number(item.confidence) < 0.8);
-    if (explicit) failures.push({ field: 'uncertainties', reason: '仍有未处理的不确定字段或低置信度字段' });
+  if (!Array.isArray(payload.uncertainties)) failures.push({ field: 'uncertainties', reason: 'uncertainties 必须是数组' });
+  else for (const item of payload.uncertainties) {
+    warnings.push({ rowIndex: item?.rowIndex, field: item?.field, reason: item?.reason || '待确认的不确定字段' });
   }
+  if (warnings.length) failures.push({ field: 'uncertainties', reason: '仍有未处理的不确定字段或低置信度字段' });
   return { valid: failures.length === 0, payload, weekStart, points, errors: failures, warnings, totalPoints: points.length };
 }
 
@@ -228,20 +234,28 @@ function firstRow(db, point) { return db.prepare('SELECT * FROM demands WHERE da
 function previewAgainstDb(db, result, scope = {}) {
   const changes = result.points.map(point => { const existing = firstRow(db, point); return { ...point, action: existing ? 'update' : 'insert', existing: existing || null }; });
   const normalisedScope = normaliseScope(scope);
-  return { ...result, scope: normalisedScope, changes, token: sha(safeJson({ weekStart: result.weekStart, scope: normalisedScope, points: result.points })) };
+  // The preview also describes what will be overwritten. Reject a stale snapshot
+  // if another edit has changed any of those rows before confirmation.
+  const token = result.valid ? sha(JSON.stringify({ payload: result.payload, scope: normalisedScope, changes })) : null;
+  return { ...result, scope: normalisedScope, changes, token };
 }
 function localTextToPayload(text, weekStart) {
-  const rows = []; const lines = String(text || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  for (const line of lines) {
+  const rows = [], uncertainties = [];
+  const lines = String(text || '').split(/\r?\n/).map(line => line.trim());
+  for (const [rowIndex, line] of lines.entries()) {
+    if (!line) continue;
     const dateMatch = line.match(/(20\d{2}-\d{2}-\d{2})/); const timeMatch = line.match(/(\d{1,2}:\d{2})\s*[-~至到]\s*(\d{1,2}:\d{2})/); const numbers = [...line.matchAll(/(?:^|\s)(\d+)\s*[/,，\s]\s*(\d+)\s*[/,，\s]\s*(\d+)(?:\s|$)/g)][0];
-    if (!dateMatch || !timeMatch || !numbers) continue;
+    if (!dateMatch || !timeMatch || !numbers) {
+      uncertainties.push({ rowIndex, field: 'text', reason: '未识别出日期、时段和三档人数，请修正后重试' });
+      continue;
+    }
     const role = line.includes('值班') ? '值班' : line.includes('经理') ? '店经理' : line.includes('普通') ? '普通伙伴' : line.includes('灵工') ? '灵工' : DEMAND_ALL;
     rows.push({ date: dateMatch[1], weekday: isoWeekday(dateMatch[1]), start: timeMatch[1].padStart(5, '0'), end: timeMatch[2].padStart(5, '0'), scope: role === DEMAND_ALL ? 'all' : 'role', ...(role === DEMAND_ALL ? {} : { role }), minimum: Number(numbers[1]), target: Number(numbers[2]), maximum: Number(numbers[3]) });
   }
-  return { version: 1, weekStart, rows, uncertainties: rows.length ? [] : [{ rowIndex: 0, field: 'text', reason: '未识别出日期、时段和三档人数，请修正后重试' }] };
+  return { version: 1, weekStart, rows, uncertainties };
 }
 
-export function createDemandImport({ db, validateDemand = null, roles = ROLE_NAMES, logDirectory = null } = {}) {
+export function createDemandImport({ db, validateDemand = null, assertWritable = () => {}, logDirectory = null } = {}) {
   if (!db) throw new Error('createDemandImport 需要 SQLite 数据库');
   ensureTables(db);
   const imagesDirectory = path.resolve(logDirectory || path.join(process.cwd(), 'data', IMAGE_DIRECTORY));
@@ -273,7 +287,7 @@ export function createDemandImport({ db, validateDemand = null, roles = ROLE_NAM
   const doValidate = (document, options) => {
     const result = validateDemandDocument(document, { ...options, scope: normaliseScope(options?.scope || options) });
     if (result.valid && typeof validateDemand === 'function') {
-      for (const point of result.points) { try { validateDemand(point); } catch (e) { result.valid = false; result.errors.push({ field: 'time', reason: e.message }); } }
+      for (const point of result.points) { try { validateDemand(point); } catch (e) { result.valid = false; result.errors.push({ rowIndex: point.rowIndex, field: 'time', reason: e.message }); } }
     }
     return result;
   };
@@ -290,26 +304,39 @@ export function createDemandImport({ db, validateDemand = null, roles = ROLE_NAM
     if (result.points.length && !result.errors.length) suggestions.push('可确认写入，服务端会在事务中覆盖选定范围内的同岗位需求。');
     return { valid: result.valid, errors: result.errors, warnings: result.warnings, summary: { points: result.points.length, minimum, target, maximum, roleCounts }, suggestions };
   }
-  async function getConfig() {
+  function getConfig() {
     const row = db.prepare('SELECT provider, base_url, model, enabled, send_scope, image_retention_enabled, image_retention_days, updated_at FROM ai_config WHERE id=1').get();
-    return row ? { ...row, enabled: Boolean(row.enabled), send_scope: row.send_scope ? JSON.parse(row.send_scope) : null, image_retention: imageRetentionConfig(row), configured: Boolean(row.base_url && row.model) } : { provider: 'chat-completions', base_url: '', model: '', enabled: false, send_scope: null, image_retention: { enabled: false, days: DEFAULT_IMAGE_RETENTION_DAYS }, configured: false };
+    const scope = row?.send_scope ? JSON.parse(row.send_scope) : null;
+    return {
+      provider: 'chat-completions', base_url: '', model: '', ...row, enabled: Boolean(row?.enabled),
+      send_scope: { confirmed: scope?.confirmed === true, fields: Array.isArray(scope?.fields) ? scope.fields : [] },
+      image_retention: imageRetentionConfig(row), configured: Boolean(row?.base_url && row.model),
+    };
   }
-  async function callAI(config, prompt, image = null) {
+  async function callAI(config, prompt, image = null, demandFormat = true) {
     if (!config.enabled) throw error('外部 AI 未启用，已保持本地模式', 409);
     const scope = config.send_scope || {};
     if (!scope.confirmed) throw error('必须明确确认发送范围后才能调用外部 AI', 409);
     if (!config.base_url || !config.model) throw error('外部 AI 配置不完整', 400);
     const stored = db.prepare('SELECT encrypted_api_key FROM ai_config WHERE id=1').get(); const key = await unprotectSecret(stored?.encrypted_api_key || '');
     const url = `${String(config.base_url).replace(/\/$/, '')}/chat/completions`;
-    const structuredPrompt = `${prompt}\n只返回符合以下需求交换格式 v1 的 JSON，不要 Markdown、解释或额外字段。时间按 HH:mm，需求连续展开由本地校验器完成。字段结构：${safeJson(DEMAND_SCHEMA)}`;
+    const structuredPrompt = demandFormat ? `${prompt}\n只返回符合以下需求交换格式 v1 的 JSON，不要 Markdown、解释或额外字段。时间按 HH:mm，需求连续展开由本地校验器完成。字段结构：${safeJson(DEMAND_SCHEMA)}` : prompt;
     const content = [{ type: 'text', text: structuredPrompt }]; if (image) content.push({ type: 'image_url', image_url: { url: image } });
     const requestBody = { model: config.model, temperature: 0, messages: [{ role: 'user', content }], response_format: { type: 'json_schema', json_schema: { name: 'demand_exchange_v1', strict: false, schema: DEMAND_SCHEMA } } };
-    let response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) }, body: JSON.stringify(requestBody) });
-    if (response.status === 400) {
-      response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) }, body: JSON.stringify({ ...requestBody, response_format: { type: 'json_object' } }) });
+    const requestAI = format => fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
+      body: JSON.stringify({ ...requestBody, response_format: format }), signal: AbortSignal.timeout(60000),
+    });
+    let response;
+    try {
+      response = await requestAI(demandFormat ? requestBody.response_format : { type: 'json_object' });
+      if (demandFormat && response.status === 400) response = await requestAI({ type: 'json_object' });
+    } catch {
+      throw error('外部 AI 连接失败，请检查服务地址和网络', 502);
     }
     if (!response.ok) throw error(`外部 AI 请求失败（${response.status}）`, 502);
-    const result = await response.json(); const raw = result?.choices?.[0]?.message?.content; if (!raw) throw error('外部 AI 返回为空', 502);
+    const result = await response.json().catch(() => { throw error('外部 AI 返回不是有效 JSON', 502); });
+    const raw = result?.choices?.[0]?.message?.content; if (!raw) throw error('外部 AI 返回为空', 502);
     try { return typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { throw error('外部 AI 返回不是有效 JSON', 502); }
   }
   return async function handle(pathname, request) {
@@ -317,18 +344,21 @@ export function createDemandImport({ db, validateDemand = null, roles = ROLE_NAM
     if (pathname === '/api/import/preview' && method === 'POST') {
       const body = await readBody(request); const source = body.source || 'json'; let document = body.payload || body.document;
       if (source === 'text' && typeof body.text === 'string') document = localTextToPayload(body.text, body.weekStart);
-      if (source === 'image' && body.image) { const raw = String(body.image); if (!validImageData(raw)) throw error('截图格式必须为 PNG、JPEG 或 WebP'); if (imageDataBytes(raw) > MAX_IMAGE_BYTES) throw error('截图超过 10 MB', 413); const config = await getConfig(); const scope = normaliseScope(body.scope || { dates: body.dates }, true); document = config.enabled ? await callAI(config, `请从截图识别需求并只返回规格 v1 JSON。用户选择的导入范围是 ${safeJson(scope)}，范围外内容请列入 uncertainties，不要猜测。`, raw) : { version: 1, weekStart: body.weekStart, rows: [], uncertainties: [{ rowIndex: 0, field: 'image', reason: '外部 AI 未启用，请先在设置中启用，或粘贴 AI 生成的 JSON' }] }; }
+      if (source === 'image' && body.image) { const raw = String(body.image); if (!validImageData(raw)) throw error('截图格式必须为 PNG、JPEG 或 WebP'); if (imageDataBytes(raw) > MAX_IMAGE_BYTES) throw error('截图超过 10 MB', 413); const config = getConfig(); const scope = normaliseScope(body.scope || { dates: body.dates }, true); document = config.enabled ? await callAI(config, `请从截图识别需求并只返回规格 v1 JSON。目标周一为 ${body.weekStart}。用户选择的导入范围是 ${safeJson(scope)}，范围外内容请列入 uncertainties，不要猜测。`, raw) : { version: 1, weekStart: body.weekStart, rows: [], uncertainties: [{ rowIndex: 0, field: 'image', reason: '外部 AI 未启用，请先在设置中启用，或粘贴 AI 生成的 JSON' }] }; }
       if (!document) throw error('缺少需求 JSON、文字或截图');
       const scope = normaliseScope(body.scope || { dates: body.dates }, true);
-      const result = previewAgainstDb(db, doValidate(document, { scope }), scope);
+      const result = previewAgainstDb(db, doValidate(document, { scope, weekStart: body.weekStart }), scope);
       return { ok: true, preview: result, source, inputSha256: sha(safeJson({ document, imageSha256: body.image ? sha(body.image) : null })) };
     }
     if (pathname === '/api/import/confirm' && method === 'POST') {
-      const body = await readBody(request); const scope = normaliseScope(body.scope || {}, true); const result = previewAgainstDb(db, doValidate(body.payload || body.document, { scope }), scope);
-      if (!result.valid || result.warnings.some(item => item.field === 'confidence' || item.rowIndex !== undefined && body.payload?.uncertainties?.length)) throw error('需求导入仍有错误或未处理字段', 422, { preview: result });
-      if (!body.token || body.token !== result.token) throw error('缺少有效预览凭证，请重新预览', 409);
+      const body = await readBody(request);
+      assertWritable();
+      const scope = normaliseScope(body.scope || {}, true);
+      const result = previewAgainstDb(db, doValidate(body.payload || body.document, { scope, weekStart: body.weekStart }), scope);
+      if (!result.valid) throw error('需求导入仍有错误或未处理字段', 422, { preview: result });
+      if (!body.token || body.token !== result.token) throw error('预览已失效，需求或导入内容有变化，请重新预览', 409);
       const now = new Date().toISOString(); const logId = `import-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
-      const config = await getConfig();
+      const config = getConfig();
       const retained = sourceIsImage(body.source) ? retainImage(body.image, config.image_retention, logId) : { imagePath: null, imageExpiresAt: null };
       db.exec('BEGIN');
       try {
@@ -345,28 +375,42 @@ export function createDemandImport({ db, validateDemand = null, roles = ROLE_NAM
       return { ok: true, imported: result.points.length, logId, changes: result.changes };
     }
     if (pathname === '/api/import/logs' && method === 'GET') return { ok: true, logs: db.prepare('SELECT id,created_at,source_type,input_sha256,model_summary,status,confirmed_at,image_path,image_expires_at FROM demand_import_logs ORDER BY created_at DESC LIMIT 100').all() };
-    if (pathname === '/api/ai/config' && method === 'GET') return { ok: true, config: await getConfig() };
+    if (pathname === '/api/ai/config' && method === 'GET') return { ok: true, config: getConfig() };
     if (pathname === '/api/ai/config' && method === 'POST') {
-      const body = await readBody(request); const provider = String(body.provider || 'chat-completions'); const baseUrl = String(body.base_url || '').trim(); const model = String(body.model || '').trim(); const enabled = Boolean(body.enabled); const scope = body.send_scope && typeof body.send_scope === 'object' ? body.send_scope : { confirmed: false, fields: [] }; const retentionEnabled = Boolean(body.image_retention_enabled ?? body.image_retention?.enabled); const retentionDays = Number(body.image_retention_days ?? body.image_retention?.days ?? 0); if (!Number.isInteger(retentionDays) || retentionDays < 0 || retentionDays > 3650) throw error('截图保留天数必须为 0–3650 的整数'); const encrypted = body.api_key ? await protectSecret(String(body.api_key)) : (db.prepare('SELECT encrypted_api_key FROM ai_config WHERE id=1').get()?.encrypted_api_key || '');
+      const body = await readBody(request); const provider = String(body.provider || 'chat-completions'); const baseUrl = String(body.base_url || '').trim(); const model = String(body.model || '').trim(); const enabled = body.enabled === true; const scope = { confirmed: body.send_scope?.confirmed === true, fields: Array.isArray(body.send_scope?.fields) ? body.send_scope.fields : [] }; const retentionEnabled = Boolean(body.image_retention_enabled ?? body.image_retention?.enabled); const retentionDays = Number(body.image_retention_days ?? body.image_retention?.days ?? 0); if (!Number.isInteger(retentionDays) || retentionDays < 0 || retentionDays > 3650) throw error('截图保留天数必须为 0–3650 的整数'); const encrypted = body.api_key ? await protectSecret(String(body.api_key)) : (db.prepare('SELECT encrypted_api_key FROM ai_config WHERE id=1').get()?.encrypted_api_key || '');
+      assertWritable();
       db.prepare(`INSERT INTO ai_config (id,provider,base_url,model,enabled,send_scope,encrypted_api_key,image_retention_enabled,image_retention_days,updated_at) VALUES (1,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET provider=excluded.provider,base_url=excluded.base_url,model=excluded.model,enabled=excluded.enabled,send_scope=excluded.send_scope,encrypted_api_key=CASE WHEN excluded.encrypted_api_key='' THEN ai_config.encrypted_api_key ELSE excluded.encrypted_api_key END,image_retention_enabled=excluded.image_retention_enabled,image_retention_days=excluded.image_retention_days,updated_at=excluded.updated_at`).run(provider, baseUrl, model, enabled ? 1 : 0, JSON.stringify(scope), encrypted, retentionEnabled ? 1 : 0, retentionDays, new Date().toISOString());
-      return { ok: true, config: await getConfig() };
+      return { ok: true, config: getConfig() };
     }
     if (pathname === '/api/ai/test' && method === 'POST') {
-      const config = await getConfig(); if (!config.enabled) return { ok: true, enabled: false, message: '外部 AI 已关闭，本地模式可用' }; const output = await callAI(config, '只返回 {"ok":true}，用于测试连接'); return { ok: output?.ok === true, message: '连接测试完成' };
+      const config = getConfig();
+      if (!config.enabled) return { ok: true, enabled: false, message: '外部 AI 已关闭，本地模式可用' };
+      const output = await callAI(config, '只返回 JSON {"ok":true}，用于测试连接', null, false);
+      const ok = output?.ok === true;
+      return { ok, message: ok ? '连接测试成功' : '连接测试失败，模型未返回预期结果' };
     }
     if (pathname === '/api/ai/parse' && method === 'POST') {
-      const body = await readBody(request); const scope = normaliseScope(body.scope || {}, true); const config = await getConfig(); const document = config.enabled ? await callAI(config, body.prompt || `请把以下内容转换为需求交换格式 v1 JSON，范围是 ${safeJson(scope)}`, body.image || null) : localTextToPayload(body.text || '', body.weekStart); return { ok: true, preview: previewAgainstDb(db, doValidate(document, { scope }), scope), source: config.enabled ? 'external-ai' : 'local-parser' };
+      const body = await readBody(request); const scope = normaliseScope(body.scope || {}, true); const config = getConfig(); const document = config.enabled ? await callAI(config, body.prompt || `请将文字转换为需求交换格式 v1 JSON，目标周一为 ${body.weekStart}，范围是 ${safeJson(scope)}。文字为 ${body.text || ""}`, body.image || null) : localTextToPayload(body.text || '', body.weekStart); return { ok: true, preview: previewAgainstDb(db, doValidate(document, { scope, weekStart: body.weekStart }), scope), source: config.enabled ? 'external-ai' : 'local-parser' };
     }
     if (pathname === '/api/ai/explain' && method === 'POST') {
-      const body = await readBody(request); const config = await getConfig(); if (config.enabled) return { ok: true, explanation: await callAI(config, `请只解释以下排班诊断，不修改数据：${safeJson(body.diagnostics || body.schedule || {})}`) }; const diagnostics = body.diagnostics || {}; const gaps = Array.isArray(diagnostics.gaps) ? diagnostics.gaps : []; const doubleGaps = Array.isArray(diagnostics.doubleCoverageGaps) ? diagnostics.doubleCoverageGaps : []; const freeDays = Array.isArray(diagnostics.freeDays) ? diagnostics.freeDays : []; const lowFree = freeDays.filter(item => Number(item.free_days) < 3); const lines = [`最低需求缺口共 ${Number(diagnostics.minimumGaps || diagnostics.gaps || 0)} 人次。`, `开闭店双人值守缺口 ${doubleGaps.length} 个时段。`, `本次排班工时 ${Number(diagnostics.hours || 0).toFixed(2)} 小时，估算成本 ¥${Number(diagnostics.cost || 0).toFixed(0)}。`]; if (lowFree.length) lines.push(`空余天数低于 3 天的员工：${lowFree.map(item => `${item.name || item.employee_id}（${item.free_days} 天）`).join('、')}。`); else if (freeDays.length) lines.push('普通伙伴的每周至少 3 天空余目标当前没有发现异常。'); if (gaps.length) lines.push(`建议优先检查 ${gaps.slice(0, 3).map(item => `${item.date || ''} ${item.start_time || ''} ${item.role || ''}`).join('、')}，再通过模板微调时段或补充可用员工。`); if (doubleGaps.length) lines.push('双人窗口缺口应优先补入值班或店经理，再安排一名伙伴或灵工，避免增加管理岗重叠。'); lines.push('外部 AI 已关闭，以上为本地分析，未发送任何门店数据。'); return { ok: true, explanation: lines.join('\n') };
+      const body = await readBody(request); const config = getConfig(); if (config.enabled) {
+        const output = await callAI(config, `请只解释以下排班诊断，返回含有 explanation 字符串的 JSON 对象，不修改数据。${safeJson(body.diagnostics || body.schedule || {})}`, null, false);
+        if (typeof output?.explanation !== 'string' || !output.explanation.trim()) throw error('外部 AI 未返回排班解释', 502);
+        return { ok: true, explanation: output.explanation };
+      }
+      const diagnostics = body.diagnostics || {}; const gaps = Array.isArray(diagnostics.gaps) ? diagnostics.gaps : []; const doubleGaps = Array.isArray(diagnostics.doubleCoverageGaps) ? diagnostics.doubleCoverageGaps : []; const freeDays = Array.isArray(diagnostics.freeDays) ? diagnostics.freeDays : []; const lowFree = freeDays.filter(item => Number(item.free_days) < 3); const lines = [`最低需求缺口共 ${Number(diagnostics.minimumGaps || diagnostics.gaps || 0)} 人次。`, `开闭店双人值守缺口 ${doubleGaps.length} 个时段。`, `本次排班工时 ${Number(diagnostics.hours || 0).toFixed(2)} 小时，估算成本 ¥${Number(diagnostics.cost || 0).toFixed(0)}。`]; if (lowFree.length) lines.push(`空余天数低于 3 天的员工：${lowFree.map(item => `${item.name || item.employee_id}（${item.free_days} 天）`).join('、')}。`); else if (freeDays.length) lines.push('普通伙伴的每周至少 3 天空余目标当前没有发现异常。'); if (gaps.length) lines.push(`建议优先检查 ${gaps.slice(0, 3).map(item => `${item.date || ''} ${item.start_time || ''} ${item.role || ''}`).join('、')}，再通过模板微调时段或补充可用员工。`); if (doubleGaps.length) lines.push('双人窗口缺口应优先补入值班或店经理，再安排一名伙伴或灵工，避免增加管理岗重叠。'); lines.push('外部 AI 已关闭，以上为本地分析，未发送任何门店数据。'); return { ok: true, explanation: lines.join('\n') };
     }
     if (pathname === '/api/ai/audit' && method === 'POST') {
       const body = await readBody(request); return { ok: true, audit: localAudit(body.payload || body.document || {}, body.scope || {}) };
     }
     if (pathname === '/api/ai/suggest' && method === 'POST') {
       const body = await readBody(request); const audit = localAudit(body.payload || body.document || {}, body.scope || {});
-      const config = await getConfig();
-      if (config.enabled) return { ok: true, source: 'external-ai', suggestions: await callAI(config, `请审阅以下需求导入审计，只返回 JSON 数组 suggestions，每项是简短中文建议，不要修改数据：${safeJson(audit)}`) };
+      const config = getConfig();
+      if (config.enabled) {
+        const output = await callAI(config, `请审阅以下需求导入审计，返回含有 suggestions 字符串数组的 JSON 对象，每项是简短中文建议。${safeJson(audit)}`, null, false);
+        if (!Array.isArray(output?.suggestions)) throw error('外部 AI 未返回建议列表', 502);
+        return { ok: true, source: 'external-ai', suggestions: output.suggestions };
+      }
       return { ok: true, source: 'local', suggestions: audit.suggestions };
     }
     throw error('接口不存在', 404);

@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from collections import defaultdict
+from itertools import chain
 from math import ceil, floor
 from ortools.sat.python import cp_model
 
@@ -139,6 +140,10 @@ def role_key(role):
 VALID_ROLE_KEYS = {"manager", "duty", "regular", "flex"}
 
 
+def is_flex_person(person):
+    return role_key(person["role"]) == "flex" or person.get("employment_type") == "灵工"
+
+
 def category(s, bounds):
     if s.start == bounds[0]:
         return "early"
@@ -185,15 +190,14 @@ class Solver:
         self.stages = []
         self.model = cp_model.CpModel()
         self.options = defaultdict(list)
-        self.penalties = {}
-        self.template_penalties = {}
-        self.builtin_penalties = {}
+        self.template_rewards = {}
+        self.template_shift_ids = set()
         self.template_fallbacks = []
         self.messages = []
         self.supervisor_gaps = []
         self.categories = ("early", "late", "middle")
         self.priority_order = self.read_priority_order(self.store.get("priority_order"))
-        self.cost_optimization = bool(int(self.store.get("cost_optimization", 1) or 1))
+        self.cost_optimization = self.store.get("cost_optimization", 0) in (1, "1", True)
 
     @staticmethod
     def read_priority_order(value):
@@ -277,7 +281,7 @@ class Solver:
         if s.break_start is not None or s.break_end is not None:
             if s.break_start is None or s.break_end is None or not s.start + 30 <= s.break_start < s.break_end <= s.end - 30:
                 errors.append("休息前后须各工作至少30分钟")
-        if role_key(self.people[s.employee_id]["role"]) == "flex" and (s.end - s.start != 120 or s.break_start is not None):
+        if is_flex_person(self.people[s.employee_id]) and (s.end - s.start != 120 or s.break_start is not None):
             errors.append("灵工仅允许连续两小时")
         if any(overlaps(s.start, s.end, a, b) for a, b in self.blocks[s.employee_id, s.date]):
             errors.append("与禁排缓冲重叠")
@@ -293,40 +297,39 @@ class Solver:
             if (roles and role_key(p["role"]) not in map(role_key, roles)) or (types and p.get("employment_type") not in types):
                 continue
             kind = template.get("category", "")
-            length = template.get("durationMinutes") or template.get("duration_minutes")
-            start = minutes(template.get("start_time") or "10:00")
-            end = minutes(template["end_time"]) if template.get("end_time") else start + int(length or 240)
-            length = int(length or end-start)
-            if kind in ("早班", "开铺班", "opening"):
-                start, end = op, op + length
-            if kind in ("晚班", "打烊班", "closing"):
-                start, end = cl - length, cl
+            # A saved wall-clock interval must match manual application. Only
+            # duration-only templates move with the store's opening/closing.
+            length = int(template.get("durationMinutes") or template.get("duration_minutes") or 0)
+            if template.get("start_time") and template.get("end_time"):
+                start = minutes(template["start_time"])
+                length = minutes(template["end_time"]) - start
+                starts = [start]
+            elif kind in ("早班", "开铺班", "opening"):
+                starts = [op]
+            elif kind in ("晚班", "打烊班", "closing"):
+                starts = [cl - length]
+            else:
+                starts = range(op, cl - length + 1, QUARTER)
+            if length <= 0 or length % QUARTER:
+                continue
             pause = int(template.get("break_minutes") or template.get("breakMinutes") or 0)
-            if kind in ("高峰班", "peak"):
-                if end-start < 240:
-                    continue
-                pause = 0 if end-start == 240 else 30
-            if start == op or end == cl:
-                if not 450 <= end-start <= 510:
-                    continue
-                pause = 30
             explicit_break_start = template.get("break_start")
             explicit_break_end = template.get("break_end")
-            if explicit_break_start and explicit_break_end:
-                b = minutes(explicit_break_start)
-                pause = minutes(explicit_break_end) - b
-                if b < start + 30 or b + pause > end - 30 or pause < 15:
-                    continue
-            else:
-                b = start + ((end-start-pause)//30)*15 if pause else None
-            yield start, end, b, b+pause if pause else None, max(0, 100-int(template.get("priority", 0))), "template"
+            priority = max(0, min(100, int(template.get("priority", 0))))
+            for start in starts:
+                if explicit_break_start and explicit_break_end:
+                    b = minutes(explicit_break_start)
+                    pause = minutes(explicit_break_end) - b
+                else:
+                    b = start + ((length-pause)//30)*15 if pause else None
+                yield start, start + length, b, b + pause if pause else None, 1 + priority
 
     def patterns(self, p, day):
         op, cl = self.bounds[day]
         limited = len(self.people) > 30
-        if role_key(p["role"]) == "flex":
+        if is_flex_person(p):
             for start in range(op, cl - 119, 30 if limited else 15):
-                yield start, start+120, None, None, 0, "builtin"
+                yield start, start+120, None, None, 0
             return
         # Management coverage is split into a non-overlapping opening or
         # closing block. These candidates intentionally have no break so two
@@ -334,12 +337,11 @@ class Solver:
         if role_is_supervisor(p["role"]):
             for end in (op + 420, op + 450, op + 480):
                 if end <= cl:
-                    yield op, end, None, None, 0, "management"
+                    yield op, end, None, None, 0
             for start in (cl - 480, cl - 450, cl - 420):
                 if start >= op:
-                    yield start, cl, None, None, 0, "management"
+                    yield start, cl, None, None, 0
             return
-        yield from self.template_patterns(p, day)
         # Add demand-aligned blocks so the optimizer can stop at a target
         # boundary instead of extending a long shift past a satisfied period.
         boundaries = {op, cl}
@@ -354,23 +356,37 @@ class Solver:
         ordered = sorted(value for value in boundaries if op <= value <= cl)
         for start, end in zip(ordered, ordered[1:]):
             if 60 <= end - start <= 600:
-                yield start, end, None, None, 20, "demand-aligned"
+                yield start, end, None, None, 0
         # Built-in opening and closing patterns include a choice of staggered breaks.
         for length in ([480] if limited else [450, 480, 510]):
             for start, end in [(op, op + length), (cl-length, cl)]:
                 for offset in ((210, 240) if length == 480 else (225,)):
-                    yield start, end, start+offset, start+offset+30, 110, "builtin"
+                    yield start, end, start+offset, start+offset+30, 0
         peak = max(op, min(cl-240, 600))
         for length in ([] if limited else [240, 270, 300]):
             b = peak+150 if length > 240 else None
-            yield peak, peak+length, b, b+30 if b else None, 120 if length <= 270 else 110, "builtin"
+            yield peak, peak+length, b, b+30 if b else None, 0
         if not limited:
             # Extra options touch the boundaries of short availability windows.
             for a, b in self.blocks[p["id"], day]:
-                yield a-240, a, None, None, 150, "builtin"
-                yield b, b+240, None, None, 150, "builtin"
+                yield a-240, a, None, None, 0
+                yield b, b+240, None, None, 0
             for start in (op+60, peak+120, cl-360):
-                yield start, start+240, None, None, 150, "builtin"
+                yield start, start+240, None, None, 0
+
+    def template_coverage_units(self, shift):
+        # Only reward intervals covering demand or a mandatory edge window.
+        day = shift.date
+        units = 0
+        for point in range(shift.start, shift.end, QUARTER):
+            if not works_at(shift.start, shift.end, shift.break_start, shift.break_end, point):
+                continue
+            if self.is_opening_double_window(day, point) or self.is_closing_double_window(day, point):
+                units += 1
+            elif any(int(row["target"]) > 0 and (all_role(row.get("role", "all")) or role_key(row["role"]) == shift.role)
+                     for row in self.needs.get((day, point), ())):
+                units += 1
+        return units
 
     def make_options(self):
         for key, s in self.occupied.items():
@@ -380,25 +396,26 @@ class Solver:
                 if (emp, day) in self.occupied:
                     continue
                 seen = set()
-                template_candidates = list(self.template_patterns(p, day))
-                template_valid = sum(not self.problems(Shift("template", emp, day, role_key(p["role"]), a, b, c, d)) for a, b, c, d, _, _ in template_candidates)
-                if template_candidates and not template_valid:
-                    self.template_fallbacks.append(f"{emp} {day}: 模板候选均违反硬约束，已回退内置候选")
-                for a, b, c, d, penalty, source in self.patterns(p, day):
+                # Deduplicate only after giving the highest-priority matching
+                # template precedence over identical built-in candidates.
+                templates = sorted(self.template_patterns(p, day), key=lambda item: -item[4])
+                valid_templates = 0
+                for a, b, c, d, weight in chain(templates, self.patterns(p, day)):
                     if (a, b, c, d) in seen:
                         continue
                     seen.add((a,b,c,d))
                     option_index = len(self.options[emp, day])
                     s = Shift(f"generated-{day}-{emp}-{option_index}", emp, day, role_key(p["role"]), a,b,c,d)
-                    if self.problems(s):
+                    if self.problems(s) or (role_is_supervisor(s.role) and c is not None):
                         continue
                     var = self.model.new_bool_var("")
                     self.options[emp,day].append((s, var))
-                    self.penalties[var] = penalty
-                    if source == "template":
-                        self.template_penalties[var] = penalty
-                    else:
-                        self.builtin_penalties[var] = penalty
+                    if weight:
+                        valid_templates += 1
+                        self.template_shift_ids.add(s.id)
+                        self.template_rewards[var] = weight * self.template_coverage_units(s)
+                if templates and not valid_templates:
+                    self.template_fallbacks.append(f"{emp} {day}: 模板候选均违反硬约束，已回退内置候选")
                 self.model.add_at_most_one(v for _, v in self.options[emp,day])
 
     def weekly_limits(self, p):
@@ -439,7 +456,7 @@ class Solver:
             model.add(total >= lo)
             model.add(total <= hi)
             costs.append(round(100*float(p.get("hourly_rate", 0)))*total)
-            if role_key(p["role"]) == "flex":
+            if is_flex_person(p):
                 penalties.append(80*total)
             elif hi > 0:
                 groups[role_key(p["role"])].append([total]+[sum(counts[d,k] for d in self.days) for k in self.categories])
@@ -662,7 +679,7 @@ class Solver:
         self.fairness_expr = sum(fairness)
         self.hours_expr = sum(scheduled_units) + 1000 * sum(free_day_penalties)
         self.excess_expr = sum(excess)
-        self.template_expr = sum(self.template_penalties.get(var, 0) * var for var in self.template_penalties)
+        self.template_expr = sum(reward * var for var, reward in self.template_rewards.items())
         self.cost_expr = sum(costs)
 
     def run(self):
@@ -691,7 +708,7 @@ class Solver:
             "cost": self.cost_expr,
         }
         stages = [("最低需求", "max", self.coverage_min_expr, "minimum")]
-        stages.extend((key, "max" if key == "target" else "min", expressions[key], key)
+        stages.extend((key, "max" if key in ("target", "templates") else "min", expressions[key], key)
                       for key in self.priority_order if key != "cost" or self.cost_optimization)
         freeze = []
         selected = None
@@ -742,15 +759,21 @@ class Solver:
             raise RuntimeError("生成已取消")
         selected, stage_rows = self.run()
         if selected is None:
-            return self.result("infeasible", self.locks, stage_rows, "CP-SAT 无可行解")
+            if stage_rows and stage_rows[-1]["status"] == "UNKNOWN":
+                return self.result("failed", self.locks, stage_rows, "求解时限内未找到可用班表，已保留原班表")
+            return self.result("infeasible", self.locks, stage_rows, "无法满足全部硬约束，请检查值班覆盖、锁定和工时限制")
         return self.result("generated", self._selected_shifts(selected), stage_rows)
 
     def result(self, status, shifts, stage_rows=None, message=None):
         stage_rows = stage_rows or []
         messages = list(self.messages)
-        diagnostic_messages = messages + list(self.template_fallbacks)
         if message:
             messages.append(message)
+        matched = sum(s.id in self.template_shift_ids and not s.locked for s in shifts)
+        fallbacks = list(self.template_fallbacks)
+        if status == "generated" and self.template_shift_ids and not matched:
+            fallbacks.append("本周班表未采用模板，已根据可用性、覆盖要求和优化顺序选择内置班次")
+        diagnostic_messages = messages + fallbacks
         gaps = list(self.supervisor_gaps)
         coverage = []
         if status == "cancelled":
@@ -784,7 +807,14 @@ class Solver:
             "hardGaps": list(self.supervisor_gaps),
             "score": {"gapSlots": sum(int(item.get("gap", 0)) for item in gaps), "targetDeviation": sum(abs(int(item["actual"]) - int(item["target"])) for item in coverage), "excessSlots": sum(max(0, int(item["actual"]) - int(item["target"])) for item in coverage)},
             "metrics": {"scheduledHours": round(sum(s.work_minutes for s in shifts) / 60, 2), "employeeHours": hours},
-            "diagnostics": {"status": "ok" if status == "generated" else status, "messages": diagnostic_messages, "stages": stage_rows, "priorityOrder": self.priority_order, "costOptimization": self.cost_optimization, "templateFallbacks": self.template_fallbacks, "rulesVersion": RULES_VERSION, "templateVersion": TEMPLATE_VERSION, "elapsedMs": round((time.perf_counter() - self.started) * 1000, 2), "inputSummary": {"employees": len(self.people), "demands": len(self.demands), "lockedShifts": len(self.locks), "adjacentShifts": len(self.adjacent)}},
+            "diagnostics": {
+                "status": "ok" if status == "generated" else status, "messages": diagnostic_messages,
+                "stages": stage_rows, "priorityOrder": self.priority_order, "costOptimization": self.cost_optimization,
+                "templateMatches": matched, "templateFallbacks": fallbacks, "rulesVersion": RULES_VERSION,
+                "templateVersion": TEMPLATE_VERSION, "elapsedMs": round((time.perf_counter() - self.started) * 1000, 2),
+                "inputSummary": {"employees": len(self.people), "demands": len(self.demands),
+                                 "lockedShifts": len(self.locks), "adjacentShifts": len(self.adjacent)}
+            },
         }
 
 
@@ -797,15 +827,14 @@ def main() -> int:
         if request.get("cancelled") or request.get("cancel"):
             result = scheduler.result("cancelled", scheduler.locks, message="生成已取消")
         else:
-            selected, stage_rows = scheduler.run()
-            if selected is None:
-                result = scheduler.result("infeasible", scheduler.locks, stage_rows, "CP-SAT 无可行解")
-            else:
-                result = scheduler.result("generated", scheduler._selected_shifts(selected), stage_rows)
+            result = scheduler.solve()
         json.dump(result, sys.stdout, ensure_ascii=False)
         return 0
     except Exception as error:
-        json.dump({"version": CONTRACT_VERSION, "status": "failed", "shifts": [], "coverage": [], "gaps": [], "conflicts": [{"reason": str(error)}], "diagnostics": {"status": "failed", "error": str(error), "rulesVersion": RULES_VERSION, "templateVersion": TEMPLATE_VERSION}}, sys.stdout, ensure_ascii=False)
+        json.dump({"version": CONTRACT_VERSION, "rulesVersion": RULES_VERSION, "templateVersion": TEMPLATE_VERSION,
+                   "status": "failed", "shifts": [], "coverage": [], "gaps": [], "conflicts": [{"reason": str(error)}],
+                   "diagnostics": {"status": "failed", "error": str(error), "rulesVersion": RULES_VERSION,
+                                   "templateVersion": TEMPLATE_VERSION}}, sys.stdout, ensure_ascii=False)
         return 0
 
 
